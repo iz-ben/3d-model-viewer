@@ -2,6 +2,20 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [1.5.0](https://github.com/iz-ben/3d-model-viewer/compare/v1.4.3...v1.5.0) (2026-07-27)
+
+
+### Features
+
+* add renderer background setting (light/dark/follow IDE) ([#70](https://github.com/iz-ben/3d-model-viewer/issues/70)) ([f3d1322](https://github.com/iz-ben/3d-model-viewer/commit/f3d132203234e112fbb021ee4b5dd55a18cb5c50))
+* pause preview auto-rotate on hover and pointer activity ([#69](https://github.com/iz-ben/3d-model-viewer/issues/69)) ([28e816d](https://github.com/iz-ben/3d-model-viewer/commit/28e816dca337fb5ec9e6f16968ff89fb4c0c37c3))
+
+
+### Bug Fixes
+
+* **explorer:** narrow highlight to the selected mesh or node ([#68](https://github.com/iz-ben/3d-model-viewer/issues/68)) ([5bb8171](https://github.com/iz-ben/3d-model-viewer/commit/5bb8171aa7bebf7dde04e9a158d63e2eb9dec636))
+* glTF JSON panel follows the IDE editor theme ([#71](https://github.com/iz-ben/3d-model-viewer/issues/71)) ([0212b80](https://github.com/iz-ben/3d-model-viewer/commit/0212b806eeae9484769261b10b338cc2c250ded9))
+
 ### [1.4.3](https://github.com/iz-ben/3d-model-viewer/compare/v1.4.2...v1.4.3) (2026-07-22)
 
 
