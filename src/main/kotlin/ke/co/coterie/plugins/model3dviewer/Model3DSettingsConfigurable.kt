@@ -3,10 +3,12 @@ package ke.co.coterie.plugins.model3dviewer
 import com.intellij.openapi.options.Configurable
 import com.intellij.openapi.options.ConfigurableProvider
 import com.intellij.openapi.ui.ComboBox
+import com.intellij.ui.SimpleListCellRenderer
 import com.intellij.ui.components.JBCheckBox
 import com.intellij.util.ui.FormBuilder
 import javax.swing.DefaultComboBoxModel
 import javax.swing.JComponent
+import javax.swing.JList
 import javax.swing.JPanel
 
 /**
@@ -28,7 +30,17 @@ class Model3DSettingsConfigurable : Configurable {
 
         backgroundCombo = ComboBox(DefaultComboBoxModel(Model3DSettings.BackgroundMode.entries.toTypedArray())).apply {
             toolTipText = "Backdrop for the 3D preview. \"Follow IDE theme\" matches the IDE's light/dark theme."
-            renderer = com.intellij.ui.SimpleListCellRenderer.create("") { it.label }
+            renderer = object : SimpleListCellRenderer<Model3DSettings.BackgroundMode>() {
+                override fun customize(
+                    list: JList<out Model3DSettings.BackgroundMode>,
+                    value: Model3DSettings.BackgroundMode?,
+                    index: Int,
+                    selected: Boolean,
+                    hasFocus: Boolean
+                ) {
+                    text = value?.label ?: ""
+                }
+            }
         }
 
         mainPanel = FormBuilder.createFormBuilder()

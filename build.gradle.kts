@@ -78,15 +78,19 @@ intellijPlatform {
             org.jetbrains.intellij.platform.gradle.tasks.VerifyPluginTask.VerificationReportsFormats.MARKDOWN,
             org.jetbrains.intellij.platform.gradle.tasks.VerifyPluginTask.VerificationReportsFormats.HTML,
         )
-        failureLevel = listOf(
-            org.jetbrains.intellij.platform.gradle.tasks.VerifyPluginTask.FailureLevel.COMPATIBILITY_PROBLEMS,
-            // DEPRECATED_API_USAGES is intentionally NOT a failure: the 2026.2+
-            // out-of-process JCEF ("cef_server") bridge invokes the deprecated
-            // CefResourceHandler.processRequest/readResponse methods over Thrift,
-            // so Model3DResourceHandler must override them to work at runtime.
-            org.jetbrains.intellij.platform.gradle.tasks.VerifyPluginTask.FailureLevel.SCHEDULED_FOR_REMOVAL_API_USAGES,
-            org.jetbrains.intellij.platform.gradle.tasks.VerifyPluginTask.FailureLevel.INVALID_PLUGIN,
-        )
+        // Fail the build on EVERY verification problem except deprecated-API
+        // usages. Anything the verifier flags (internal, scheduled-for-removal,
+        // experimental, compatibility, structural, missing-dependency, ...) must
+        // break CI so it is caught before release instead of at Marketplace upload.
+        //
+        // DEPRECATED_API_USAGES is the one intentional exclusion: the 2026.2+
+        // out-of-process JCEF ("cef_server") bridge invokes the deprecated
+        // CefResourceHandler.processRequest/readResponse methods over Thrift, so
+        // Model3DResourceHandler must override them to work at runtime.
+        failureLevel = (
+            org.jetbrains.intellij.platform.gradle.tasks.VerifyPluginTask.FailureLevel.ALL -
+                org.jetbrains.intellij.platform.gradle.tasks.VerifyPluginTask.FailureLevel.DEPRECATED_API_USAGES
+            ).toList()
     }
 }
 
