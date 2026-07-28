@@ -1,6 +1,6 @@
 package ke.co.coterie.plugins.model3dviewer
 
-import com.intellij.util.ui.StartupUiUtil
+import com.intellij.ui.JBColor
 import java.awt.Color
 
 /**
@@ -24,7 +24,7 @@ object Model3DBackground {
     private val LIGHT_COLOR = Color(0xE9, 0xEA, 0xEE)
 
     /** The IDE's current theme expressed as a backdrop value. */
-    fun ideTheme(): String = if (StartupUiUtil.isDarkTheme) DARK else LIGHT
+    fun ideTheme(): String = if (JBColor.isBright()) LIGHT else DARK
 
     /** Resolve a [Model3DSettings.BackgroundMode] id into a concrete `light`/`dark`. */
     fun resolve(mode: String?): String = when (mode) {
