@@ -134,5 +134,65 @@ class FbxParserAndSiblingAssetsTest {
         banner.start()
         banner.done()
         assertFalse(banner.isVisible)
+
+        // Late missing-texture callback after error() must NOT overwrite the failure message
+        banner.start()
+        banner.error("Corrupt FBX")
+        banner.warnMissingTextures(listOf("albedo.png"))
+        assertTrue(banner.isVisible)
+        assertEquals("Failed to load model: Corrupt FBX", label.text)
+    }
+
+    @Test
+    fun rejectsSelfLoopingMalformedBinaryFbxAndMapsStandardTimeModes() {
+        val malformed = Files.createTempFile("malformed-loop", ".fbx")
+        try {
+            // Valid 27-byte Binary FBX 7400 preamble followed by a record whose endOffset == 27 (self-loop)
+            val bytes = ByteArray(27 + 26)
+            val magic = "Kaydara FBX Binary  \u0000\u001a\u0000".toByteArray(Charsets.ISO_8859_1)
+            System.arraycopy(magic, 0, bytes, 0, magic.size)
+            java.nio.ByteBuffer.wrap(bytes).order(java.nio.ByteOrder.LITTLE_ENDIAN).apply {
+                position(23)
+                putInt(7400)
+                putInt(27) // backward/self-loop endOffset!
+                putInt(0)
+                putInt(0)
+                put(1.toByte())
+                put('X'.code.toByte())
+            }
+            Files.write(malformed, bytes)
+            val parsed = FbxAssetParser.parse(malformed.toFile())
+            assertNotNull(parsed)
+            assertTrue(parsed!!.objects.isEmpty())
+        } finally {
+            Files.deleteIfExists(malformed)
+        }
+
+        // Standard Autodesk FbxTime::EMode mappings
+        assertEquals(30000.0 / 1001.0, FbxAssetParser.resolveFrameRate(8, null)!!, 1e-4)
+        assertEquals(24000.0 / 1001.0, FbxAssetParser.resolveFrameRate(13, null)!!, 1e-4)
+        assertEquals(96.0, FbxAssetParser.resolveFrameRate(15, null)!!, 1e-4)
+        assertEquals(72.0, FbxAssetParser.resolveFrameRate(16, null)!!, 1e-4)
+        assertEquals(60000.0 / 1001.0, FbxAssetParser.resolveFrameRate(17, null)!!, 1e-4)
+        assertEquals(45.0, FbxAssetParser.resolveFrameRate(14, 45.0)!!, 1e-4)
+    }
+
+    @Test
+    fun gltfRetainsExactRelativePathResolutionWithoutSiblingBufferFallback() {
+        val root = Files.createTempDirectory("gltf-exact-test")
+        val gltf = Files.write(root.resolve("scene.gltf"), "{}".toByteArray())
+        val unrelatedBin = Files.write(root.resolve("mesh.bin"), byteArrayOf(1, 2, 3))
+        val token = Model3DAssetRegistry.register(gltf, root)
+        try {
+            val resolved = Model3DAssetRegistry.resolve(token, "buffers/mesh.bin")
+            // Must return the missing `buffers/mesh.bin` path (so caller serves 404), NOT `unrelatedBin`
+            assertEquals(root.resolve("buffers/mesh.bin").normalize(), resolved)
+            assertFalse(Files.exists(resolved!!))
+        } finally {
+            Model3DAssetRegistry.unregister(token)
+            Files.deleteIfExists(unrelatedBin)
+            Files.deleteIfExists(gltf)
+            Files.deleteIfExists(root)
+        }
     }
 }

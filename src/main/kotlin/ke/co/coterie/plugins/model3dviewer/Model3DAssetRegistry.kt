@@ -42,11 +42,27 @@ object Model3DAssetRegistry {
         "ktx2", "ktx", "basis", "dds", "hdr", "exr",
     )
 
+    /**
+     * Model formats whose exporters commonly embed machine-local paths or bare
+     * texture filenames (glTF/GLB intentionally excluded to preserve strict URI
+     * resolution for `.bin` buffers and relative textures).
+     */
+    private val SIBLING_FALLBACK_MODEL_EXTENSIONS = setOf(
+        "fbx", "obj", "dae", "3ds", "wrl", "vrml", "3mf", "amf",
+    )
+
+    /** Texture/material sidecar extensions eligible for sibling compatibility lookup. */
+    private val SIBLING_FALLBACK_ASSET_EXTENSIONS = setOf(
+        "png", "jpg", "jpeg", "webp", "gif", "bmp", "tga",
+        "ktx2", "ktx", "basis", "dds", "hdr", "exr", "mtl",
+    )
+
     private data class Entry(
         val baseDir: Path,
         val urlPath: String,
         val modelDir: Path,
         val modelStem: String,
+        val modelExt: String,
     )
 
     private val entries = ConcurrentHashMap<String, Entry>()
@@ -61,7 +77,9 @@ object Model3DAssetRegistry {
     fun register(modelFile: Path, projectRoot: Path? = null): String {
         val normalized = modelFile.toAbsolutePath().normalize()
         val modelDir = normalized.parent ?: normalized
-        val modelStem = normalized.fileName.toString().substringBeforeLast('.')
+        val fileNameStr = normalized.fileName.toString()
+        val modelStem = fileNameStr.substringBeforeLast('.')
+        val modelExt = fileNameStr.substringAfterLast('.', "").lowercase()
         val root = projectRoot?.toAbsolutePath()?.normalize()
         val (baseDir, relPath) =
             if (root != null && normalized != root && normalized.startsWith(root)) {
@@ -72,7 +90,7 @@ object Model3DAssetRegistry {
         // Path.toString() uses the OS separator; rebuild with '/' for URLs.
         val urlPath = relPath.joinToString("/") { it.toString() }
         val token = UUID.randomUUID().toString().replace("-", "")
-        entries[token] = Entry(baseDir, urlPath, modelDir, modelStem)
+        entries[token] = Entry(baseDir, urlPath, modelDir, modelStem, modelExt)
         return token
     }
 
@@ -123,10 +141,11 @@ object Model3DAssetRegistry {
     }
 
     private fun resolveSiblingFallback(entry: Entry, base: Path, cleaned: String): Path? {
+        if (entry.modelExt !in SIBLING_FALLBACK_MODEL_EXTENSIONS) return null
         val bareName = cleaned.substringAfterLast('/')
         if (bareName.isEmpty() || bareName == "." || bareName == "..") return null
         val ext = bareName.substringAfterLast('.', "").lowercase()
-        if (ext !in ALLOWED_ASSET_EXTENSIONS) return null
+        if (ext !in SIBLING_FALLBACK_ASSET_EXTENSIONS) return null
 
         val dir = entry.modelDir
         val candidates = listOf(

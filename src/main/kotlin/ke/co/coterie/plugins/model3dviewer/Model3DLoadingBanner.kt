@@ -23,7 +23,8 @@ class Model3DLoadingBanner : JBPanel<Model3DLoadingBanner>(BorderLayout()) {
 
     private val label = JLabel(LOADING, AnimatedIcon.Default(), SwingConstants.LEFT)
     private var missingTextures: List<String> = emptyList()
-    private var hasFinishedLoading = false
+    private var loadSucceeded = false
+    private var loadFailed = false
 
     init {
         border = JBUI.Borders.empty(4, 8)
@@ -32,7 +33,8 @@ class Model3DLoadingBanner : JBPanel<Model3DLoadingBanner>(BorderLayout()) {
 
     /** Loading has begun; length is not yet known. */
     fun start() {
-        hasFinishedLoading = false
+        loadSucceeded = false
+        loadFailed = false
         missingTextures = emptyList()
         show(LOADING)
     }
@@ -52,7 +54,8 @@ class Model3DLoadingBanner : JBPanel<Model3DLoadingBanner>(BorderLayout()) {
 
     /** The model finished loading; remove the loader unless textures are missing (#64). */
     fun done() {
-        hasFinishedLoading = true
+        if (loadFailed) return
+        loadSucceeded = true
         if (missingTextures.isNotEmpty()) {
             renderMissingTexturesWarning()
         } else {
@@ -63,14 +66,15 @@ class Model3DLoadingBanner : JBPanel<Model3DLoadingBanner>(BorderLayout()) {
     /** Record missing external texture paths reported by the viewer (#64). */
     fun warnMissingTextures(paths: List<String>) {
         missingTextures = paths.distinct()
-        if (missingTextures.isNotEmpty() && hasFinishedLoading) {
+        if (!loadFailed && loadSucceeded && missingTextures.isNotEmpty()) {
             renderMissingTexturesWarning()
         }
     }
 
     /** Loading failed; keep the message visible with an error icon (no spinner). */
     fun error(message: String?) {
-        hasFinishedLoading = true
+        loadFailed = true
+        loadSucceeded = false
         label.icon = AllIcons.General.Error
         label.text = if (message.isNullOrBlank()) FAILED else "$FAILED: $message"
         isVisible = true

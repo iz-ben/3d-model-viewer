@@ -84,8 +84,11 @@ object FbxAssetParser {
 
         val frameRateLabel: String?
             get() = frameRate?.takeIf { it > 0.0 }?.let { fps ->
-                if (kotlin.math.abs(fps - fps.roundToInt()) < 1e-2) "${fps.roundToInt()} fps"
-                else "%.2f fps".format(java.util.Locale.US, fps)
+                when {
+                    kotlin.math.abs(fps - 24000.0 / 1001.0) < 1e-3 -> "23.976 fps"
+                    kotlin.math.abs(fps - fps.roundToInt()) < 1e-2 -> "${fps.roundToInt()} fps"
+                    else -> "%.2f fps".format(java.util.Locale.US, fps)
+                }
             }
     }
 
@@ -286,20 +289,20 @@ object FbxAssetParser {
         visitor: (RecordHeader) -> Unit,
     ) {
         val sentinelLen = if (is64) 25L else 13L
-        if (parent.childrenStart >= parent.endOffset) return
+        val maxEnd = minOf(parent.endOffset, fileLen)
+        if (parent.childrenStart >= maxEnd) return
         raf.seek(parent.childrenStart)
-        while (raf.filePointer + sentinelLen <= parent.endOffset && raf.filePointer < fileLen) {
-            val child = readRecordHeader(raf, is64, fileLen) ?: break
+        while (raf.filePointer + sentinelLen <= maxEnd) {
+            val child = readRecordHeader(raf, is64, maxEnd) ?: break
             if (child.isNullRecord) break
-            if (child.endOffset <= raf.filePointer - 1 || child.endOffset > parent.endOffset) break
             visitor(child)
             raf.seek(child.endOffset)
         }
     }
 
-    private fun readRecordHeader(raf: RandomAccessFile, is64: Boolean, fileLen: Long): RecordHeader? {
+    private fun readRecordHeader(raf: RandomAccessFile, is64: Boolean, maxEndOffset: Long): RecordHeader? {
         val minBytes = if (is64) 25 else 13
-        if (raf.filePointer + minBytes > fileLen) return null
+        if (raf.filePointer + minBytes > maxEndOffset) return null
         val buf = ByteArray(minBytes)
         raf.readFully(buf)
         val bb = ByteBuffer.wrap(buf).order(ByteOrder.LITTLE_ENDIAN)
@@ -319,7 +322,7 @@ object FbxAssetParser {
             nameLen = bb.get().toInt() and 0xFF
         }
         val name = if (nameLen > 0) {
-            if (raf.filePointer + nameLen > fileLen) return null
+            if (raf.filePointer + nameLen > maxEndOffset) return null
             val nb = ByteArray(nameLen)
             raf.readFully(nb)
             String(nb, StandardCharsets.UTF_8)
@@ -327,6 +330,12 @@ object FbxAssetParser {
             ""
         }
         val propsStart = raf.filePointer
+        if (endOffset == 0L && numProps == 0L && propListLen == 0L && name.isEmpty()) {
+            return RecordHeader(0L, 0L, 0L, "", propsStart, propsStart)
+        }
+        if (numProps < 0L || propListLen < 0L) return null
+        if (endOffset <= propsStart || endOffset > maxEndOffset) return null
+        if (propListLen > endOffset - propsStart) return null
         val childrenStart = propsStart + propListLen
         return RecordHeader(endOffset, numProps, propListLen, name, propsStart, childrenStart)
     }
@@ -545,23 +554,27 @@ object FbxAssetParser {
     internal fun sanitizeThreeName(name: String): String =
         name.replace(Regex("""[\s.:/\\]+"""), "_")
 
-    private fun resolveFrameRate(timeMode: Int?, customFps: Double?): Double? {
-        if (customFps != null && customFps > 0.0) return customFps
-        return when (timeMode) {
+    internal fun resolveFrameRate(timeMode: Int?, customFps: Double?): Double? {
+        if (timeMode == 14) return customFps?.takeIf { it > 0.0 }
+        val standard = when (timeMode) {
             1 -> 120.0
             2 -> 100.0
             3 -> 60.0
             4 -> 50.0
             5 -> 48.0
-            6 -> 30.0
-            7, 8, 9 -> 30.0
+            6, 7 -> 30.0
+            8, 9 -> 30000.0 / 1001.0
             10 -> 25.0
             11 -> 24.0
-            13 -> 96.0
-            15 -> 72.0
-            16 -> 59.94
+            12 -> 1000.0
+            13 -> 24000.0 / 1001.0
+            15 -> 96.0
+            16 -> 72.0
+            17 -> 60000.0 / 1001.0
+            18 -> 120000.0 / 1001.0
             else -> null
         }
+        return standard ?: customFps?.takeIf { it > 0.0 }
     }
 
     private fun PropVal?.asDouble(): Double? = when (this) {
