@@ -113,6 +113,62 @@
                 language="STL"
                 extensions="stl"/>
 
+        <!-- File types - PLY (static registration) -->
+        <fileType
+                name="PLY"
+                implementationClass="ke.co.coterie.plugins.model3dviewer.PlyFileType"
+                fieldName="INSTANCE"
+                language="PLY"
+                extensions="ply"/>
+
+        <!-- File types - DAE / COLLADA (static registration) -->
+        <fileType
+                name="DAE"
+                implementationClass="ke.co.coterie.plugins.model3dviewer.DaeFileType"
+                fieldName="INSTANCE"
+                language="DAE"
+                extensions="dae"/>
+
+        <!-- File types - 3MF (static registration) -->
+        <fileType
+                name="3MF"
+                implementationClass="ke.co.coterie.plugins.model3dviewer.ThreeMfFileType"
+                fieldName="INSTANCE"
+                language="3MF"
+                extensions="3mf"/>
+
+        <!-- File types - 3DS (static registration) -->
+        <fileType
+                name="3DS"
+                implementationClass="ke.co.coterie.plugins.model3dviewer.TdsFileType"
+                fieldName="INSTANCE"
+                language="3DS"
+                extensions="3ds"/>
+
+        <!-- File types - AMF (static registration) -->
+        <fileType
+                name="AMF"
+                implementationClass="ke.co.coterie.plugins.model3dviewer.AmfFileType"
+                fieldName="INSTANCE"
+                language="AMF"
+                extensions="amf"/>
+
+        <!-- File types - VRML (static registration) -->
+        <fileType
+                name="VRML"
+                implementationClass="ke.co.coterie.plugins.model3dviewer.VrmlFileType"
+                fieldName="INSTANCE"
+                language="VRML"
+                extensions="wrl;vrml"/>
+
+        <!-- File types - Draco (static registration) -->
+        <fileType
+                name="Draco"
+                implementationClass="ke.co.coterie.plugins.model3dviewer.DracoFileType"
+                fieldName="INSTANCE"
+                language="Draco"
+                extensions="drc"/>
+
         <!-- File editor provider for 3D model files -->
         <fileEditorProvider implementation="ke.co.coterie.plugins.model3dviewer.Model3DEditorProvider"/>
         <fileEditorProvider implementation="ke.co.coterie.plugins.model3dviewer.Model3DJsonEditorProvider"/>

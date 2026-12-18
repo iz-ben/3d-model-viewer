@@ -2,13 +2,15 @@ package ke.co.coterie.plugins.model3dviewer
 
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.components.Service
+import com.intellij.openapi.diagnostic.Logger
+import com.intellij.openapi.fileTypes.FileType
 import com.intellij.openapi.fileTypes.FileTypeManager
-import com.intellij.openapi.startup.ProjectActivity
 import com.intellij.openapi.project.Project
+import com.intellij.openapi.startup.ProjectActivity
 
 /**
- * Dynamically registers/unregisters the OBJ file type based on user settings.
- * This component handles the dynamic extension point registration for OBJ support.
+ * Dynamically registers/unregisters opt-in 3D file types (OBJ and experimental USDZ)
+ * based on user settings.
  */
 @Service(Service.Level.APP)
 class ObjFileTypeRegistrar {
@@ -16,66 +18,62 @@ class ObjFileTypeRegistrar {
     @Volatile
     private var isObjRegistered = false
 
+    @Volatile
+    private var isUsdzRegistered = false
+
     init {
-        // Register OBJ file type on startup if enabled in settings
         val settings = Model3DSettings.getInstance()
-        if (settings.state.objSupportEnabled) {
-            registerObjFileType()
-        }
-
-        // Listen for settings changes
+        syncAssociations(settings.state)
         settings.addSettingsChangeListener {
-            handleSettingsChange()
+            syncAssociations(Model3DSettings.getInstance().state)
         }
     }
 
-    private fun handleSettingsChange() {
-        val settings = Model3DSettings.getInstance()
-        if (settings.state.objSupportEnabled && !isObjRegistered) {
-            registerObjFileType()
-        } else if (!settings.state.objSupportEnabled && isObjRegistered) {
-            unregisterObjFileType()
+    private fun syncAssociations(state: Model3DSettings.State) {
+        if (state.objSupportEnabled && !isObjRegistered) {
+            associate(ObjFileType.INSTANCE, "obj") { isObjRegistered = true }
+        } else if (!state.objSupportEnabled && isObjRegistered) {
+            disassociate(ObjFileType.INSTANCE, "obj") { isObjRegistered = false }
+        }
+
+        if (state.usdzSupportEnabled && !isUsdzRegistered) {
+            associate(UsdzFileType.INSTANCE, "usdz") { isUsdzRegistered = true }
+        } else if (!state.usdzSupportEnabled && isUsdzRegistered) {
+            disassociate(UsdzFileType.INSTANCE, "usdz") { isUsdzRegistered = false }
         }
     }
 
-    private fun registerObjFileType() {
+    private fun associate(fileType: FileType, extension: String, onDone: () -> Unit) {
         ApplicationManager.getApplication().invokeLater {
             ApplicationManager.getApplication().runWriteAction {
                 try {
-                    val fileTypeManager = FileTypeManager.getInstance()
-                    // Associate .obj extension with our ObjFileType
-                    fileTypeManager.associateExtension(ObjFileType.INSTANCE, "obj")
-                    isObjRegistered = true
-                    println("OBJ file type registered successfully")
+                    FileTypeManager.getInstance().associateExtension(fileType, extension)
+                    onDone()
                 } catch (e: Exception) {
-                    println("Failed to register OBJ file type: ${e.message}")
-                    e.printStackTrace()
+                    LOG.warn("Failed to register .$extension file type", e)
                 }
             }
         }
     }
 
-    private fun unregisterObjFileType() {
+    private fun disassociate(fileType: FileType, extension: String, onDone: () -> Unit) {
         ApplicationManager.getApplication().invokeLater {
             ApplicationManager.getApplication().runWriteAction {
                 try {
-                    val fileTypeManager = FileTypeManager.getInstance()
-                    // Remove .obj extension association
-                    fileTypeManager.removeAssociatedExtension(ObjFileType.INSTANCE, "obj")
-                    isObjRegistered = false
-                    println("OBJ file type unregistered successfully")
+                    FileTypeManager.getInstance().removeAssociatedExtension(fileType, extension)
+                    onDone()
                 } catch (e: Exception) {
-                    println("Failed to unregister OBJ file type: ${e.message}")
-                    e.printStackTrace()
+                    LOG.warn("Failed to unregister .$extension file type", e)
                 }
             }
         }
     }
 
     companion object {
-        fun getInstance(): ObjFileTypeRegistrar {
-            return ApplicationManager.getApplication().getService(ObjFileTypeRegistrar::class.java)
-        }
+        private val LOG = Logger.getInstance(ObjFileTypeRegistrar::class.java)
+
+        fun getInstance(): ObjFileTypeRegistrar =
+            ApplicationManager.getApplication().getService(ObjFileTypeRegistrar::class.java)
     }
 }
 
@@ -84,7 +82,6 @@ class ObjFileTypeRegistrar {
  */
 class ObjFileTypeStartupActivity : ProjectActivity {
     override suspend fun execute(project: Project) {
-        // Simply accessing the service will initialize it
         ObjFileTypeRegistrar.getInstance()
     }
 }

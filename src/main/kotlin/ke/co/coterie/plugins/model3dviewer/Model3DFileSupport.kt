@@ -11,7 +11,10 @@ import com.intellij.openapi.vfs.VirtualFile
  * factories so their widgets are only shown when a matching file is active.
  */
 object Model3DFileSupport {
-    private val BUILT_IN_EXTENSIONS = setOf("glb", "gltf", "stl")
+    private val BUILT_IN_EXTENSIONS = setOf(
+        "glb", "gltf", "stl",
+        "ply", "dae", "3mf", "3ds", "amf", "wrl", "vrml", "drc",
+    )
     private val GLTF_EXTENSIONS = setOf("glb", "gltf")
 
     /**
@@ -26,10 +29,12 @@ object Model3DFileSupport {
         if (extension in BUILT_IN_EXTENSIONS) {
             return true
         }
-        if (extension == "obj") {
-            return Model3DSettings.getInstance().state.objSupportEnabled
+        val state = Model3DSettings.getInstance().state
+        return when (extension) {
+            "obj" -> state.objSupportEnabled
+            "usdz" -> state.usdzSupportEnabled
+            else -> false
         }
-        return false
     }
 
     /**

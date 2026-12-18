@@ -34,6 +34,54 @@ object Model3DIcon {
     @JvmField
     val stlIconLight: Icon = IconLoader.getIcon("/icons/stl_light.svg", Model3DIcon::class.java)
 
+    @JvmField
+    val plyIcon: Icon = IconLoader.getIcon("/icons/ply_dark.svg", Model3DIcon::class.java)
+
+    @JvmField
+    val plyIconLight: Icon = IconLoader.getIcon("/icons/ply_light.svg", Model3DIcon::class.java)
+
+    @JvmField
+    val daeIcon: Icon = IconLoader.getIcon("/icons/dae_dark.svg", Model3DIcon::class.java)
+
+    @JvmField
+    val daeIconLight: Icon = IconLoader.getIcon("/icons/dae_light.svg", Model3DIcon::class.java)
+
+    @JvmField
+    val threeMfIcon: Icon = IconLoader.getIcon("/icons/threemf_dark.svg", Model3DIcon::class.java)
+
+    @JvmField
+    val threeMfIconLight: Icon = IconLoader.getIcon("/icons/threemf_light.svg", Model3DIcon::class.java)
+
+    @JvmField
+    val tdsIcon: Icon = IconLoader.getIcon("/icons/tds_dark.svg", Model3DIcon::class.java)
+
+    @JvmField
+    val tdsIconLight: Icon = IconLoader.getIcon("/icons/tds_light.svg", Model3DIcon::class.java)
+
+    @JvmField
+    val amfIcon: Icon = IconLoader.getIcon("/icons/amf_dark.svg", Model3DIcon::class.java)
+
+    @JvmField
+    val amfIconLight: Icon = IconLoader.getIcon("/icons/amf_light.svg", Model3DIcon::class.java)
+
+    @JvmField
+    val vrmlIcon: Icon = IconLoader.getIcon("/icons/vrml_dark.svg", Model3DIcon::class.java)
+
+    @JvmField
+    val vrmlIconLight: Icon = IconLoader.getIcon("/icons/vrml_light.svg", Model3DIcon::class.java)
+
+    @JvmField
+    val dracoIcon: Icon = IconLoader.getIcon("/icons/draco_dark.svg", Model3DIcon::class.java)
+
+    @JvmField
+    val dracoIconLight: Icon = IconLoader.getIcon("/icons/draco_light.svg", Model3DIcon::class.java)
+
+    @JvmField
+    val usdzIcon: Icon = IconLoader.getIcon("/icons/usdz_dark.svg", Model3DIcon::class.java)
+
+    @JvmField
+    val usdzIconLight: Icon = IconLoader.getIcon("/icons/usdz_light.svg", Model3DIcon::class.java)
+
     // Legacy aliases for backwards compatibility
     @JvmField
     @Deprecated("Use glbIcon instead", ReplaceWith("glbIcon"))

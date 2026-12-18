@@ -36,6 +36,7 @@ object Model3DAssetRegistry {
     private val ALLOWED_ASSET_EXTENSIONS = setOf(
         // Model containers and sidecars.
         "gltf", "glb", "obj", "mtl", "stl", "bin",
+        "ply", "dae", "3mf", "3ds", "amf", "wrl", "vrml", "drc", "usdz", "fbx",
         // Texture / image formats.
         "png", "jpg", "jpeg", "webp", "gif", "bmp", "tga",
         "ktx2", "ktx", "basis", "dds", "hdr", "exr",

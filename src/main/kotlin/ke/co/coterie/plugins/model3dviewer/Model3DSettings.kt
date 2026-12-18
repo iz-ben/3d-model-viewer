@@ -22,6 +22,7 @@ class Model3DSettings : PersistentStateComponent<Model3DSettings.State> {
 
     data class State(
         var objSupportEnabled: Boolean = false,
+        var usdzSupportEnabled: Boolean = false,
         var backgroundMode: String = BackgroundMode.FOLLOW_IDE.id
     )
 
@@ -53,6 +54,16 @@ class Model3DSettings : PersistentStateComponent<Model3DSettings.State> {
     fun setObjSupportEnabled(enabled: Boolean) {
         if (myState.objSupportEnabled != enabled) {
             myState.objSupportEnabled = enabled
+            notifyListeners()
+        }
+    }
+
+    /**
+     * Enable or disable experimental USDZ file support (#32).
+     */
+    fun setUsdzSupportEnabled(enabled: Boolean) {
+        if (myState.usdzSupportEnabled != enabled) {
+            myState.usdzSupportEnabled = enabled
             notifyListeners()
         }
     }
