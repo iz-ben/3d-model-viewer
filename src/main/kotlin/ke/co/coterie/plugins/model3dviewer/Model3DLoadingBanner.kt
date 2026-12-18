@@ -22,6 +22,8 @@ import javax.swing.SwingConstants
 class Model3DLoadingBanner : JBPanel<Model3DLoadingBanner>(BorderLayout()) {
 
     private val label = JLabel(LOADING, AnimatedIcon.Default(), SwingConstants.LEFT)
+    private var missingTextures: List<String> = emptyList()
+    private var hasFinishedLoading = false
 
     init {
         border = JBUI.Borders.empty(4, 8)
@@ -30,6 +32,8 @@ class Model3DLoadingBanner : JBPanel<Model3DLoadingBanner>(BorderLayout()) {
 
     /** Loading has begun; length is not yet known. */
     fun start() {
+        hasFinishedLoading = false
+        missingTextures = emptyList()
         show(LOADING)
     }
 
@@ -46,15 +50,37 @@ class Model3DLoadingBanner : JBPanel<Model3DLoadingBanner>(BorderLayout()) {
         show(PARSING)
     }
 
-    /** The model finished loading; remove the loader. */
+    /** The model finished loading; remove the loader unless textures are missing (#64). */
     fun done() {
-        isVisible = false
+        hasFinishedLoading = true
+        if (missingTextures.isNotEmpty()) {
+            renderMissingTexturesWarning()
+        } else {
+            isVisible = false
+        }
+    }
+
+    /** Record missing external texture paths reported by the viewer (#64). */
+    fun warnMissingTextures(paths: List<String>) {
+        missingTextures = paths.distinct()
+        if (missingTextures.isNotEmpty() && hasFinishedLoading) {
+            renderMissingTexturesWarning()
+        }
     }
 
     /** Loading failed; keep the message visible with an error icon (no spinner). */
     fun error(message: String?) {
+        hasFinishedLoading = true
         label.icon = AllIcons.General.Error
         label.text = if (message.isNullOrBlank()) FAILED else "$FAILED: $message"
+        isVisible = true
+    }
+
+    private fun renderMissingTexturesWarning() {
+        val preview = missingTextures.take(3).joinToString(", ")
+        val suffix = if (missingTextures.size > 3) " (+${missingTextures.size - 3} more)" else ""
+        label.icon = AllIcons.General.Warning
+        label.text = "Missing texture(s): $preview$suffix"
         isVisible = true
     }
 

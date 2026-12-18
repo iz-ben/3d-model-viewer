@@ -29,6 +29,7 @@ class Model3DViewer(val project: Project, val file: VirtualFile) : JBCefBrowser(
 
     private val animationListQuery = JBCefJSQuery.create(this as JBCefBrowserBase)
     private val loadingStatusQuery = JBCefJSQuery.create(this as JBCefBrowserBase)
+    private val missingTexturesQuery = JBCefJSQuery.create(this as JBCefBrowserBase)
     @Volatile
     private var isPageReady = false
     private val pendingCommands = mutableListOf<String>()
@@ -90,6 +91,20 @@ class Model3DViewer(val project: Project, val file: VirtualFile) : JBCefBrowser(
             null
         }
 
+        missingTexturesQuery.addHandler { pathsJson ->
+            val missing = runCatching {
+                GSON.fromJson(pathsJson, Array<String>::class.java)?.toList()
+            }.getOrNull()?.filter { it.isNotBlank() }.orEmpty()
+            if (missing.isNotEmpty()) {
+                ApplicationManager.getApplication().invokeLater {
+                    loadingBanner.warnMissingTextures(missing)
+                    viewerComponent.revalidate()
+                    viewerComponent.repaint()
+                }
+            }
+            null
+        }
+
         jbCefClient.addDisplayHandler(object : CefDisplayHandlerAdapter() {
             override fun onConsoleMessage(
                 browser: CefBrowser?,
@@ -131,6 +146,21 @@ class Model3DViewer(val project: Project, val file: VirtualFile) : JBCefBrowser(
                     };
                     if (window.__model3dLoadingStatus) {
                         window.sendLoadingStatusToKotlin(window.__model3dLoadingStatus);
+                    }
+                    """.trimIndent(),
+                    browser.url,
+                    0
+                )
+
+                val missingTexturesCallback = missingTexturesQuery.inject("pathsJson")
+                browser?.executeJavaScript(
+                    """
+                    window.sendMissingTexturesToKotlin = function(paths) {
+                        var pathsJson = JSON.stringify(paths);
+                        $missingTexturesCallback
+                    };
+                    if (window.__model3dMissingTextures && window.__model3dMissingTextures.length > 0) {
+                        window.sendMissingTexturesToKotlin(window.__model3dMissingTextures);
                     }
                     """.trimIndent(),
                     browser.url,
@@ -261,6 +291,12 @@ class Model3DViewer(val project: Project, val file: VirtualFile) : JBCefBrowser(
         executeJavaScript("if (window.highlightNodes) { window.highlightNodes($encoded); }")
     }
 
+    fun highlightByNames(kind: String, names: List<String>) {
+        val encodedKind = GSON.toJson(kind)
+        val encodedNames = GSON.toJson(names)
+        executeJavaScript("if (window.highlightByNames) { window.highlightByNames($encodedKind, $encodedNames); }")
+    }
+
     fun clearHighlight() {
         executeJavaScript("if (window.clearMaterialHighlight) { window.clearMaterialHighlight(); }")
     }
@@ -272,6 +308,7 @@ class Model3DViewer(val project: Project, val file: VirtualFile) : JBCefBrowser(
         Model3DAssetRegistry.unregister(assetToken)
         Disposer.dispose(animationListQuery)
         Disposer.dispose(loadingStatusQuery)
+        Disposer.dispose(missingTexturesQuery)
         super.dispose()
     }
 

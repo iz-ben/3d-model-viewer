@@ -12,17 +12,24 @@ import com.intellij.openapi.vfs.VirtualFile
  */
 object Model3DFileSupport {
     private val BUILT_IN_EXTENSIONS = setOf(
-        "glb", "gltf", "stl",
+        "glb", "gltf", "fbx", "stl",
         "ply", "dae", "3mf", "3ds", "amf", "wrl", "vrml", "drc",
     )
     private val GLTF_EXTENSIONS = setOf("glb", "gltf")
+    private val STRUCTURED_EXTENSIONS = setOf("glb", "gltf", "fbx")
 
     /**
-     * True for glTF-family files (`.glb` / `.gltf`) whose JSON structure the glTF Structure
-     * tool window can inspect. STL/OBJ/three.js JSON have no glTF asset/accessor/material graph.
+     * True for glTF-family files (`.glb` / `.gltf`) whose JSON structure can be navigated.
      */
     fun isGltfStructured(file: VirtualFile?): Boolean =
         file?.extension?.lowercase() in GLTF_EXTENSIONS
+
+    /**
+     * True for files whose internal structure the Model Explorer tool window can inspect
+     * (`.glb`, `.gltf`, and `.fbx`).
+     */
+    fun isStructured(file: VirtualFile?): Boolean =
+        file?.extension?.lowercase() in STRUCTURED_EXTENSIONS
 
     fun isSupported(file: VirtualFile?): Boolean {
         val extension = file?.extension?.lowercase() ?: return false

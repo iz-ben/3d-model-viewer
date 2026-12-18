@@ -2,6 +2,18 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [Unreleased]
+
+### Features
+
+* add FBX (`.fbx`) file type, embedded & sibling/`.fbm` texture resolution, skeleton/morph/multi-take controls, and FBX metadata & scene-hierarchy inspection in **Model Explorer** ([#31](https://github.com/iz-ben/3d-model-viewer/issues/31), [#61](https://github.com/iz-ben/3d-model-viewer/issues/61), [#62](https://github.com/iz-ben/3d-model-viewer/issues/62), [#63](https://github.com/iz-ben/3d-model-viewer/issues/63), [#64](https://github.com/iz-ben/3d-model-viewer/issues/64), [#66](https://github.com/iz-ben/3d-model-viewer/issues/66), [#67](https://github.com/iz-ben/3d-model-viewer/issues/67))
+* register PLY, Collada (`.dae`), 3MF, 3DS, AMF, VRML (`.wrl`/`.vrml`), and Draco (`.drc`) file types and icons ([#24](https://github.com/iz-ben/3d-model-viewer/issues/24), [#25](https://github.com/iz-ben/3d-model-viewer/issues/25), [#26](https://github.com/iz-ben/3d-model-viewer/issues/26), [#30](https://github.com/iz-ben/3d-model-viewer/issues/30), [#38](https://github.com/iz-ben/3d-model-viewer/issues/38), [#39](https://github.com/iz-ben/3d-model-viewer/issues/39), [#40](https://github.com/iz-ben/3d-model-viewer/issues/40), [#41](https://github.com/iz-ben/3d-model-viewer/issues/41), [#42](https://github.com/iz-ben/3d-model-viewer/issues/42))
+* add experimental opt-in USDZ (`.usdz`) support under **Settings → Tools → 3D Model Viewer** ([#32](https://github.com/iz-ben/3d-model-viewer/issues/32))
+
+### Performance & Reliability
+
+* code-split per-format Three.js loaders, deduplicate Draco decoders, dispose GPU/blob resources on reload, cache viewer JAR assets in memory, and move glTF caret material lookup off the EDT ([#33](https://github.com/iz-ben/3d-model-viewer/issues/33), [#52](https://github.com/iz-ben/3d-model-viewer/issues/52), [#73](https://github.com/iz-ben/3d-model-viewer/issues/73), [#74](https://github.com/iz-ben/3d-model-viewer/issues/74), [#75](https://github.com/iz-ben/3d-model-viewer/issues/75))
+
 ### [1.5.2](https://github.com/iz-ben/3d-model-viewer/compare/v1.5.1...v1.5.2) (2026-07-29)
 
 

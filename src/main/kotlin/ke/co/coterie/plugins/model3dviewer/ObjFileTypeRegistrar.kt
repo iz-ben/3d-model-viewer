@@ -23,50 +23,63 @@ class ObjFileTypeRegistrar {
 
     init {
         val settings = Model3DSettings.getInstance()
-        syncAssociations(settings.state)
+        scheduleSync()
         settings.addSettingsChangeListener {
-            syncAssociations(Model3DSettings.getInstance().state)
+            scheduleSync()
         }
     }
 
-    private fun syncAssociations(state: Model3DSettings.State) {
-        if (state.objSupportEnabled && !isObjRegistered) {
-            associate(ObjFileType.INSTANCE, "obj") { isObjRegistered = true }
-        } else if (!state.objSupportEnabled && isObjRegistered) {
-            disassociate(ObjFileType.INSTANCE, "obj") { isObjRegistered = false }
-        }
-
-        if (state.usdzSupportEnabled && !isUsdzRegistered) {
-            associate(UsdzFileType.INSTANCE, "usdz") { isUsdzRegistered = true }
-        } else if (!state.usdzSupportEnabled && isUsdzRegistered) {
-            disassociate(UsdzFileType.INSTANCE, "usdz") { isUsdzRegistered = false }
-        }
-    }
-
-    private fun associate(fileType: FileType, extension: String, onDone: () -> Unit) {
-        ApplicationManager.getApplication().invokeLater {
-            ApplicationManager.getApplication().runWriteAction {
-                try {
-                    FileTypeManager.getInstance().associateExtension(fileType, extension)
-                    onDone()
-                } catch (e: Exception) {
-                    LOG.warn("Failed to register .$extension file type", e)
-                }
+    private fun scheduleSync() {
+        val app = ApplicationManager.getApplication()
+        val reconcile = Runnable {
+            app.runWriteAction {
+                val state = Model3DSettings.getInstance().state
+                isObjRegistered = reconcileExtension(
+                    ObjFileType.INSTANCE,
+                    "obj",
+                    state.objSupportEnabled,
+                    isObjRegistered,
+                )
+                isUsdzRegistered = reconcileExtension(
+                    UsdzFileType.INSTANCE,
+                    "usdz",
+                    state.usdzSupportEnabled,
+                    isUsdzRegistered,
+                )
             }
         }
+        if (app.isDispatchThread) {
+            reconcile.run()
+        } else {
+            app.invokeLater(reconcile)
+        }
     }
 
-    private fun disassociate(fileType: FileType, extension: String, onDone: () -> Unit) {
-        ApplicationManager.getApplication().invokeLater {
-            ApplicationManager.getApplication().runWriteAction {
-                try {
-                    FileTypeManager.getInstance().removeAssociatedExtension(fileType, extension)
-                    onDone()
-                } catch (e: Exception) {
-                    LOG.warn("Failed to unregister .$extension file type", e)
-                }
+    private fun reconcileExtension(
+        fileType: FileType,
+        extension: String,
+        shouldRegister: Boolean,
+        currentlyRegistered: Boolean,
+    ): Boolean {
+        if (shouldRegister && !currentlyRegistered) {
+            return try {
+                FileTypeManager.getInstance().associateExtension(fileType, extension)
+                true
+            } catch (e: Exception) {
+                LOG.warn("Failed to register .$extension file type", e)
+                false
             }
         }
+        if (!shouldRegister && currentlyRegistered) {
+            return try {
+                FileTypeManager.getInstance().removeAssociatedExtension(fileType, extension)
+                false
+            } catch (e: Exception) {
+                LOG.warn("Failed to unregister .$extension file type", e)
+                true
+            }
+        }
+        return currentlyRegistered
     }
 
     companion object {

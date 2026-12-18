@@ -82,6 +82,12 @@ object Model3DIcon {
     @JvmField
     val usdzIconLight: Icon = IconLoader.getIcon("/icons/usdz_light.svg", Model3DIcon::class.java)
 
+    @JvmField
+    val fbxIcon: Icon = IconLoader.getIcon("/icons/fbx_dark.svg", Model3DIcon::class.java)
+
+    @JvmField
+    val fbxIconLight: Icon = IconLoader.getIcon("/icons/fbx_light.svg", Model3DIcon::class.java)
+
     // Legacy aliases for backwards compatibility
     @JvmField
     @Deprecated("Use glbIcon instead", ReplaceWith("glbIcon"))

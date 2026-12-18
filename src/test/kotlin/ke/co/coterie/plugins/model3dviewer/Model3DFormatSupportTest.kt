@@ -14,6 +14,7 @@ class Model3DFormatSupportTest : BasePlatformTestCase() {
         val expectedTypes = mapOf(
             "glb" to Model3DFileType.INSTANCE,
             "gltf" to GltfFileType.INSTANCE,
+            "fbx" to FbxFileType.INSTANCE,
             "stl" to StlFileType.INSTANCE,
             "ply" to PlyFileType.INSTANCE,
             "dae" to DaeFileType.INSTANCE,
@@ -36,6 +37,9 @@ class Model3DFormatSupportTest : BasePlatformTestCase() {
         }
 
         assertFalse(Model3DFileSupport.isSupported(LightVirtualFile("notes.txt")))
+        assertTrue(Model3DFileSupport.isStructured(LightVirtualFile("rig.fbx")))
+        assertTrue(Model3DFileSupport.isStructured(LightVirtualFile("scene.glb")))
+        assertFalse(Model3DFileSupport.isStructured(LightVirtualFile("part.stl")))
     }
 
     fun testOptInObjAndExperimentalUsdzSettingsGating() {
@@ -64,6 +68,9 @@ class Model3DFormatSupportTest : BasePlatformTestCase() {
 
     fun testSampleFixturesStreamThroughAssetRegistry() {
         val samples = listOf(
+            "sample_ascii.fbx",
+            "sample_binary.fbx",
+            "sample_binary74.fbx",
             "sample.ply",
             "sample.dae",
             "sample.3mf",

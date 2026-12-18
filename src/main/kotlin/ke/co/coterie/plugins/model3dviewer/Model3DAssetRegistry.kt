@@ -42,7 +42,12 @@ object Model3DAssetRegistry {
         "ktx2", "ktx", "basis", "dds", "hdr", "exr",
     )
 
-    private data class Entry(val baseDir: Path, val urlPath: String)
+    private data class Entry(
+        val baseDir: Path,
+        val urlPath: String,
+        val modelDir: Path,
+        val modelStem: String,
+    )
 
     private val entries = ConcurrentHashMap<String, Entry>()
 
@@ -55,17 +60,19 @@ object Model3DAssetRegistry {
      */
     fun register(modelFile: Path, projectRoot: Path? = null): String {
         val normalized = modelFile.toAbsolutePath().normalize()
+        val modelDir = normalized.parent ?: normalized
+        val modelStem = normalized.fileName.toString().substringBeforeLast('.')
         val root = projectRoot?.toAbsolutePath()?.normalize()
         val (baseDir, relPath) =
             if (root != null && normalized != root && normalized.startsWith(root)) {
                 root to root.relativize(normalized)
             } else {
-                normalized.parent to normalized.fileName
+                modelDir to normalized.fileName
             }
         // Path.toString() uses the OS separator; rebuild with '/' for URLs.
         val urlPath = relPath.joinToString("/") { it.toString() }
         val token = UUID.randomUUID().toString().replace("-", "")
-        entries[token] = Entry(baseDir, urlPath)
+        entries[token] = Entry(baseDir, urlPath, modelDir, modelStem)
         return token
     }
 
@@ -83,21 +90,57 @@ object Model3DAssetRegistry {
      * Resolve a relative path against the token's base directory. Returns null
      * if the token is unknown, the resolved path escapes the base directory
      * (path-traversal guard), or the file is not an allowlisted asset type.
+     *
+     * For FBX/OBJ/3DS models that embed authoring-machine paths or bare texture
+     * filenames in `RelativeFilename` (#64), falls back to confined sibling
+     * directories (`<modelDir>`, `<modelDir>/textures`, `<modelDir>/Textures`,
+     * `<modelDir>/<stem>.fbm`) when the direct path is missing, while still
+     * enforcing `baseDir` containment and [ALLOWED_ASSET_EXTENSIONS].
      */
     fun resolve(token: String, relativePath: String): Path? {
         val entry = entries[token] ?: return null
-        val cleaned = relativePath.trimStart('/')
+        val cleaned = relativePath.replace('\\', '/').trimStart('/')
         if (cleaned.isEmpty()) return null
         val base = entry.baseDir.toAbsolutePath().normalize()
-        val resolved = base.resolve(cleaned).normalize()
-        // Must stay within the base directory.
-        if (!resolved.startsWith(base)) return null
-        // Serve allowlisted asset types, plus the token's own main model file even
-        // when its extension isn't a generic asset type (e.g. a three.js .json
-        // model). This keeps arbitrary non-asset project files unreadable.
-        val ext = resolved.fileName.toString().substringAfterLast('.', "").lowercase()
-        if (ext in ALLOWED_ASSET_EXTENSIONS) return resolved
-        if (resolved == base.resolve(entry.urlPath).normalize()) return resolved
+        val mainModel = base.resolve(entry.urlPath).normalize()
+
+        val direct = runCatching { base.resolve(cleaned).normalize() }.getOrNull()
+        if (direct != null && direct.startsWith(base)) {
+            val ext = direct.fileName.toString().substringAfterLast('.', "").lowercase()
+            val allowed = ext in ALLOWED_ASSET_EXTENSIONS || direct == mainModel
+            if (allowed && java.nio.file.Files.isRegularFile(direct)) {
+                return direct
+            }
+            // Fall back to sibling lookup below when a referenced texture sits next
+            // to the model or inside textures/ / <stem>.fbm/; if no fallback exists,
+            // return `direct` only when allowed so callers still produce a clean 404.
+            val fallback = resolveSiblingFallback(entry, base, cleaned)
+            if (fallback != null) return fallback
+            return if (allowed) direct else null
+        }
+
+        return resolveSiblingFallback(entry, base, cleaned)
+    }
+
+    private fun resolveSiblingFallback(entry: Entry, base: Path, cleaned: String): Path? {
+        val bareName = cleaned.substringAfterLast('/')
+        if (bareName.isEmpty() || bareName == "." || bareName == "..") return null
+        val ext = bareName.substringAfterLast('.', "").lowercase()
+        if (ext !in ALLOWED_ASSET_EXTENSIONS) return null
+
+        val dir = entry.modelDir
+        val candidates = listOf(
+            dir.resolve(bareName),
+            dir.resolve("textures").resolve(bareName),
+            dir.resolve("Textures").resolve(bareName),
+            dir.resolve("${entry.modelStem}.fbm").resolve(bareName),
+        )
+        for (candidate in candidates) {
+            val norm = candidate.toAbsolutePath().normalize()
+            if (norm.startsWith(base) && java.nio.file.Files.isRegularFile(norm)) {
+                return norm
+            }
+        }
         return null
     }
 }
