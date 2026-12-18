@@ -160,16 +160,24 @@ object GltfAssetParser {
      * files it is the embedded JSON chunk extracted from the binary container.
      */
     fun extractGltfJson(file: File): String? {
+        val rawJson = readRawGltfJson(file) ?: return null
+        return prettyPrintJson(rawJson)
+    }
+
+    /**
+     * Reads the unformatted glTF JSON string from a `.gltf` file or `.glb` JSON
+     * chunk without pretty-printing so callers like [GltfDocumentCache] can parse
+     * the JSON AST a single time.
+     */
+    internal fun readRawGltfJson(file: File): String? {
         if (!file.exists() || !file.canRead()) {
             return null
         }
-        val rawJson = when (file.extension.lowercase()) {
+        return when (file.extension.lowercase()) {
             "gltf" -> runCatching { file.readText() }.getOrNull()
             "glb" -> readGlbJsonChunk(file)
             else -> null
-        } ?: return null
-
-        return prettyPrintJson(rawJson)
+        }
     }
 
     /**

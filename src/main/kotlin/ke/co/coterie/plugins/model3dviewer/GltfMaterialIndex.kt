@@ -48,7 +48,11 @@ class GltfMaterialIndex private constructor(
                 ?.takeIf { it.isJsonObject }
                 ?.asJsonObject
                 ?: return null
+            return fromJsonObject(root)
+        }
 
+        /** Builds a [GltfMaterialIndex] from an already-parsed glTF root [JsonObject]. */
+        fun fromJsonObject(root: JsonObject): GltfMaterialIndex {
             val materialCount = root.optArray("materials")?.size() ?: 0
 
             val meshPrimitiveMaterials = root.optArray("meshes")?.map { meshEl ->

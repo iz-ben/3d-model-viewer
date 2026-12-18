@@ -61,9 +61,10 @@ class Model3DSchemeHandlerFactory : CefSchemeHandlerFactory {
             path == "/" || path.isEmpty() -> "/viewer/index.html"
             else -> "/viewer$path"
         }
-        val bytes = javaClass.getResourceAsStream(resourcePath)?.use { it.readBytes() }
-            ?: return notFound()
-        return Model3DResourceHandler.bytes(bytes, mimeFor(resourcePath))
+        if (resourcePath.contains("..")) return notFound()
+        val bytes = loadBundledViewerResource(resourcePath) ?: return notFound()
+        val cacheControl = if (path.startsWith("/assets/")) IMMUTABLE_CACHE_CONTROL else NO_CACHE_CONTROL
+        return Model3DResourceHandler.bytes(bytes, mimeFor(resourcePath), cacheControl)
     }
 
     private fun notFound(): CefResourceHandler = Model3DResourceHandler.notFound()
@@ -71,8 +72,21 @@ class Model3DSchemeHandlerFactory : CefSchemeHandlerFactory {
     companion object {
         const val VIEWER_HOST = "model3dviewer.localhost"
         private const val MODEL_PREFIX = "/m/"
+        private const val IMMUTABLE_CACHE_CONTROL = "public, max-age=31536000, immutable"
+        private const val NO_CACHE_CONTROL = "no-cache"
         private val LOG = Logger.getInstance(Model3DSchemeHandlerFactory::class.java)
         private val registered = AtomicBoolean(false)
+        private val bundledResourceCache = java.util.concurrent.ConcurrentHashMap<String, ByteArray>()
+
+        internal fun loadBundledViewerResource(resourcePath: String): ByteArray? {
+            bundledResourceCache[resourcePath]?.let { return it }
+            val loaded = Model3DSchemeHandlerFactory::class.java
+                .getResourceAsStream(resourcePath)
+                ?.use { it.readBytes() }
+                ?: return null
+            bundledResourceCache.putIfAbsent(resourcePath, loaded)
+            return loaded
+        }
 
         /** Register the scheme handler exactly once (after JCEF is initialized). */
         fun ensureRegistered() {
@@ -113,7 +127,7 @@ class Model3DSchemeHandlerFactory : CefSchemeHandlerFactory {
         private fun enc(value: String): String =
             URLEncoder.encode(value, StandardCharsets.UTF_8)
 
-        private fun mimeFor(path: String): String =
+        internal fun mimeFor(path: String): String =
             when (path.substringAfterLast('.', "").lowercase()) {
                 "html" -> "text/html"
                 "js", "mjs" -> "text/javascript"
@@ -125,10 +139,16 @@ class Model3DSchemeHandlerFactory : CefSchemeHandlerFactory {
                 "jpg", "jpeg" -> "image/jpeg"
                 "webp" -> "image/webp"
                 "gif" -> "image/gif"
+                "bmp" -> "image/bmp"
                 "ktx2" -> "image/ktx2"
+                "dae", "amf" -> "application/xml"
+                "mtl", "wrl", "vrml" -> "text/plain"
                 "glb" -> "model/gltf-binary"
                 "gltf" -> "model/gltf+json"
-                "obj", "bin" -> "application/octet-stream"
+                "stl" -> "model/stl"
+                "3mf" -> "model/3mf"
+                "usdz" -> "model/vnd.usdz+zip"
+                "obj", "fbx", "ply", "3ds", "drc", "bin", "tga", "dds", "hdr", "exr" -> "application/octet-stream"
                 else -> "application/octet-stream"
             }
     }

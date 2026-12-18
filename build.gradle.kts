@@ -33,6 +33,8 @@ repositories {
 
 // Read more: https://plugins.jetbrains.com/docs/intellij/tools-intellij-platform-gradle-plugin.html
 dependencies {
+    testImplementation("junit:junit:4.13.2")
+
     intellijPlatform {
         intellijIdea("2026.2")
         testFramework(org.jetbrains.intellij.platform.gradle.TestFrameworkType.Platform)
@@ -54,9 +56,9 @@ intellijPlatform {
     pluginConfiguration {
         ideaVersion {
             sinceBuild = "262"
-            // Targets the new JCEF resource-handler API (open/read/skip),
-            // available from 2026.2 (build 262) onward.
-            untilBuild = "262.*"
+            // Targets the 2026.2+ JCEF API with no upper build cap so future
+            // 2026.3+ IDE releases remain compatible without manual bumps (#33).
+            untilBuild = provider { null }
         }
 
         changeNotes = renderedChangeNotes

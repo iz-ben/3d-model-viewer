@@ -26,6 +26,7 @@ import java.nio.file.Path
 class Model3DResourceHandler private constructor(
     private val mimeType: String,
     private val contentLength: Long,
+    internal val cacheControl: String,
     private val streamFactory: (() -> InputStream)?,
 ) : CefResourceHandlerAdapter() {
 
@@ -36,11 +37,16 @@ class Model3DResourceHandler private constructor(
         // Guard against a repeated open()/processRequest() on the same handler
         // leaking the previous stream.
         closeStream()
-        stream = try {
-            BufferedInputStream(factory())
+        val raw = try {
+            factory()
         } catch (e: Exception) {
             LOG.warn("Failed to open resource stream", e)
             null
+        }
+        stream = when (raw) {
+            null -> null
+            is ByteArrayInputStream, is BufferedInputStream -> raw
+            else -> BufferedInputStream(raw)
         }
     }
 
@@ -76,7 +82,7 @@ class Model3DResourceHandler private constructor(
         }
         response.mimeType = mimeType
         response.status = 200
-        response.setHeaderByName("Cache-Control", "no-cache", true)
+        response.setHeaderByName("Cache-Control", cacheControl, true)
         // responseLength is a 32-bit int; for anything larger (or unknown), pass
         // -1 so CEF streams until completion is signaled: read() returning
         // false/0 bytes (in-process) or readResponse() doing the same (the
@@ -175,14 +181,27 @@ class Model3DResourceHandler private constructor(
         private const val ERR_FAILED = -2L
 
         /** A 404 handler. */
-        fun notFound(): Model3DResourceHandler = Model3DResourceHandler("text/plain", -1, null)
+        fun notFound(): Model3DResourceHandler =
+            Model3DResourceHandler("text/plain", -1, "no-cache", null)
 
         /** Serve a small in-memory payload (bundled app resources). */
-        fun bytes(data: ByteArray, mimeType: String): Model3DResourceHandler =
-            Model3DResourceHandler(mimeType, data.size.toLong(), { ByteArrayInputStream(data) })
+        fun bytes(
+            data: ByteArray,
+            mimeType: String,
+            cacheControl: String = "no-cache",
+        ): Model3DResourceHandler =
+            Model3DResourceHandler(mimeType, data.size.toLong(), cacheControl) {
+                ByteArrayInputStream(data)
+            }
 
         /** Stream a file from disk without buffering it all in memory. */
-        fun file(path: Path, mimeType: String): Model3DResourceHandler =
-            Model3DResourceHandler(mimeType, Files.size(path), { Files.newInputStream(path) })
+        fun file(
+            path: Path,
+            mimeType: String,
+            cacheControl: String = "no-cache",
+        ): Model3DResourceHandler =
+            Model3DResourceHandler(mimeType, Files.size(path), cacheControl) {
+                Files.newInputStream(path)
+            }
     }
 }

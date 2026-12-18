@@ -84,6 +84,7 @@ class GltfStructurePanel(
         val actions = DefaultActionGroup().apply {
             add(object : AnAction("Refresh", "Rebuild the structure tree", AllIcons.Actions.Refresh) {
                 override fun actionPerformed(e: AnActionEvent) {
+                    currentModelPath?.let { GltfDocumentCache.invalidate(File(it)) }
                     currentModelPath = null
                     refreshFromSelection()
                 }
@@ -124,8 +125,7 @@ class GltfStructurePanel(
         treeModel.setRoot(null)
 
         ApplicationManager.getApplication().executeOnPooledThread {
-            val json = runCatching { GltfAssetParser.extractGltfJson(File(path)) }.getOrNull()
-            val root = json?.let { GltfStructureModel.build(it) }
+            val root = GltfDocumentCache.load(File(path))?.structureRoot
             ApplicationManager.getApplication().invokeLater({
                 if (project.isDisposed || generation != refreshGeneration || currentModelPath != path) return@invokeLater
                 if (root == null) {

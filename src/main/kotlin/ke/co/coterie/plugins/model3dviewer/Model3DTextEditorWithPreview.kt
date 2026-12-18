@@ -101,7 +101,7 @@ class Model3DTextEditorWithPreview(
 
             // Highlight the corresponding materials in the 3D preview as the caret moves
             // or the selection changes. Listeners are disposed together with the editor.
-            val highlightListener = GltfMaterialHighlightListener(project, file, editor.editor)
+            val highlightListener = GltfMaterialHighlightListener(project, file, editor.editor, editor)
             editor.editor.caretModel.addCaretListener(highlightListener, editor)
             editor.editor.selectionModel.addSelectionListener(highlightListener, editor)
 
@@ -141,11 +141,10 @@ class Model3DTextEditorWithPreview(
             highlightListener: GltfMaterialHighlightListener
         ) {
             ApplicationManager.getApplication().executeOnPooledThread {
-                val json = runCatching { GltfAssetParser.extractGltfJson(File(file.path)) }.getOrNull()
-                val text = json ?: "// Unable to read glTF JSON for ${file.name}"
-                val normalized = StringUtil.convertLineSeparators(text)
-                // Build the material index off-EDT from the same JSON we just read.
-                val materialIndex = json?.let { GltfMaterialIndex.fromJson(it) }
+                val entry = GltfDocumentCache.load(File(file.path))
+                val normalized = entry?.prettyJson
+                    ?: StringUtil.convertLineSeparators("// Unable to read glTF JSON for ${file.name}")
+                val materialIndex = entry?.materialIndex
                 ApplicationManager.getApplication().invokeLater(
                     {
                         val ed = editor.editor

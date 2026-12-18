@@ -4,7 +4,9 @@ import com.google.gson.Gson
 import com.intellij.ide.ui.LafManager
 import com.intellij.ide.ui.LafManagerListener
 import com.intellij.openapi.application.ApplicationManager
+import com.intellij.openapi.diagnostic.Logger
 import com.intellij.openapi.project.Project
+import com.intellij.openapi.util.Disposer
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.ui.jcef.JBCefBrowser
 import com.intellij.ui.jcef.JBCefBrowserBase
@@ -25,7 +27,6 @@ import javax.swing.JPanel
 
 class Model3DViewer(val project: Project, val file: VirtualFile) : JBCefBrowser() {
 
-    private val gson = Gson()
     private val animationListQuery = JBCefJSQuery.create(this as JBCefBrowserBase)
     private val loadingStatusQuery = JBCefJSQuery.create(this as JBCefBrowserBase)
     @Volatile
@@ -35,32 +36,21 @@ class Model3DViewer(val project: Project, val file: VirtualFile) : JBCefBrowser(
     private val viewerService = Model3DViewerService.getInstance(project)
     private val animationStateService = Model3DAnimationStateService.getInstance(project)
 
-    // Resolved renderer backdrop ('light' / 'dark') for this viewer, following the
-    // user's setting (which may itself track the IDE theme). Declared before
-    // [viewerComponent] so its Swing fill can use it, and kept up to date via the
-    // settings + look-and-feel listeners registered in init.
     @Volatile
     private var currentBackground: String =
         Model3DBackground.resolve(Model3DSettings.getInstance().state.backgroundMode)
 
     private val settingsListener: () -> Unit = { updateBackground() }
 
-    // Loading banner shown while a model downloads/parses, driven by the viewer
-    // engine's loading events. Kept in its own layout region (NORTH) rather than
-    // overlaid on the JCEF browser so it renders regardless of the browser mode.
     private val loadingBanner = Model3DLoadingBanner()
 
-    /**
-     * The component to embed in the editor: the JCEF browser plus the loading
-     * banner. Use this instead of [getComponent] so the banner is included.
-     */
     val viewerComponent: JComponent = JPanel(BorderLayout()).apply {
+        isOpaque = true
         background = Model3DBackground.swingColor(currentBackground)
         add(loadingBanner, BorderLayout.NORTH)
         add(this@Model3DViewer.component, BorderLayout.CENTER)
     }
 
-    // A loading event streamed from the viewer engine over the JS bridge.
     private data class LoadingStatus(
         val phase: String = "",
         val url: String? = null,
@@ -70,42 +60,27 @@ class Model3DViewer(val project: Project, val file: VirtualFile) : JBCefBrowser(
         val message: String? = null,
     )
 
-    // Token that grants the bundled viewer app access to this model's directory
-    // (for the model file and its relative assets). Released on dispose.
     private val assetToken: String
 
     init {
-        // Register this viewer with the service
         viewerService.registerViewer(file, this)
 
-        // Set up the animation list callback
         animationListQuery.addHandler { animationsJson ->
-            // Parse the JSON array of animation names
-            val animations = animationsJson
-                .trim()
-                .removeSurrounding("[", "]")
-                .split(",")
-                .map { it.trim().removeSurrounding("\"") }
-                .filter { it.isNotEmpty() }
+            val animations = runCatching {
+                GSON.fromJson(animationsJson, Array<String>::class.java)?.toList()
+            }.getOrNull()?.filter { it.isNotEmpty() }.orEmpty()
 
-            // Update animations for this specific file
             animationStateService.updateAvailableAnimations(file, animations)
 
-            // The model (and its animations) are now loaded in the viewer, so this is
-            // the correct point to apply the persisted play/pause and selected animation
-            // state. Applying it earlier (on page load) has no effect because the model
-            // hasn't finished loading yet, which left animations always paused on open.
             val state = animationStateService.getState(file)
             state.selectedAnimation?.let { selectAnimation(it) }
             toggleAnimation(state.isPlaying)
             null
         }
 
-        // Receive loading events (JSON LoadingStatus) from the viewer engine and
-        // drive the banner. UI updates must happen on the EDT.
         loadingStatusQuery.addHandler { statusJson ->
             val status = try {
-                gson.fromJson(statusJson, LoadingStatus::class.java)
+                GSON.fromJson(statusJson, LoadingStatus::class.java)
             } catch (e: Exception) {
                 null
             }
@@ -115,7 +90,6 @@ class Model3DViewer(val project: Project, val file: VirtualFile) : JBCefBrowser(
             null
         }
 
-        // Add console message listener to capture JavaScript output
         jbCefClient.addDisplayHandler(object : CefDisplayHandlerAdapter() {
             override fun onConsoleMessage(
                 browser: CefBrowser?,
@@ -124,15 +98,15 @@ class Model3DViewer(val project: Project, val file: VirtualFile) : JBCefBrowser(
                 source: String?,
                 line: Int
             ): Boolean {
-                println("JS Console [$level] $source:$line - $message")
+                LOG.debug("JS Console [$level] $source:$line - $message")
                 return false
             }
         }, cefBrowser)
 
-        // Add load handler to inject the callback function after page loads
         jbCefClient.addLoadHandler(object : CefLoadHandlerAdapter() {
             override fun onLoadEnd(browser: CefBrowser?, frame: CefFrame?, httpStatusCode: Int) {
-                // Inject the callback function for sending animation list to Kotlin
+                if (frame != null && !frame.isMain) return
+
                 val jsCallback = animationListQuery.inject("animationsJson")
                 browser?.executeJavaScript(
                     """
@@ -140,9 +114,6 @@ class Model3DViewer(val project: Project, val file: VirtualFile) : JBCefBrowser(
                         var animationsJson = JSON.stringify(animations);
                         $jsCallback
                     };
-                    // The model may have finished loading (and published its animation
-                    // list) before this bridge was injected. The viewer app stashes the
-                    // latest list on window.__model3dAnimations, so re-deliver it now.
                     if (window.__model3dAnimations) {
                         window.sendAnimationListToKotlin(window.__model3dAnimations);
                     }
@@ -151,9 +122,6 @@ class Model3DViewer(val project: Project, val file: VirtualFile) : JBCefBrowser(
                     0
                 )
 
-                // Inject the callback for streaming model loading status to Kotlin.
-                // Re-deliver any status published before this bridge existed, so a
-                // fast load that finished early still hides the banner.
                 val loadingCallback = loadingStatusQuery.inject("statusJson")
                 browser?.executeJavaScript(
                     """
@@ -169,7 +137,6 @@ class Model3DViewer(val project: Project, val file: VirtualFile) : JBCefBrowser(
                     0
                 )
 
-                // Mark page as ready and execute any pending commands
                 isPageReady = true
                 synchronized(pendingCommands) {
                     pendingCommands.forEach { js ->
@@ -180,17 +147,13 @@ class Model3DViewer(val project: Project, val file: VirtualFile) : JBCefBrowser(
             }
         }, cefBrowser)
 
-        // Add context menu handler to remove the default context menu and provide custom options like zoom options and pause/play
         jbCefClient.addContextMenuHandler(object : CefContextMenuHandler {
-
             override fun onBeforeContextMenu(
                 p0: CefBrowser?,
                 p1: CefFrame?,
                 p2: CefContextMenuParams?,
                 p3: CefMenuModel?
-            ) {
-
-            }
+            ) {}
 
             override fun runContextMenu(
                 p0: CefBrowser?,
@@ -198,9 +161,7 @@ class Model3DViewer(val project: Project, val file: VirtualFile) : JBCefBrowser(
                 p2: CefContextMenuParams?,
                 p3: CefMenuModel?,
                 p4: CefRunContextMenuCallback?
-            ): Boolean {
-                return false
-            }
+            ): Boolean = false
 
             override fun onContextMenuCommand(
                 p0: CefBrowser?,
@@ -208,17 +169,11 @@ class Model3DViewer(val project: Project, val file: VirtualFile) : JBCefBrowser(
                 p2: CefContextMenuParams?,
                 p3: Int,
                 p4: Int
-            ): Boolean {
-                return false
-            }
+            ): Boolean = false
 
-            override fun onContextMenuDismissed(p0: CefBrowser?, p1: CefFrame?) {
-                //TODO("Not yet implemented")
-            }
+            override fun onContextMenuDismissed(p0: CefBrowser?, p1: CefFrame?) {}
         }, cefBrowser)
 
-        // Serve the bundled viewer app + this model (and its relative assets) over
-        // the plugin's synthetic origin — no external server or upload required.
         Model3DSchemeHandlerFactory.ensureRegistered()
 
         val modelPath = Paths.get(file.path)
@@ -233,22 +188,14 @@ class Model3DViewer(val project: Project, val file: VirtualFile) : JBCefBrowser(
             Model3DAutoRotateWidget.autoRotateEnabled,
             currentBackground
         )
-        println("Loading 3D viewer: $serverUrl (file: ${file.path})")
+        LOG.debug("Loading 3D viewer: $serverUrl (file: ${file.path})")
         loadURL(serverUrl)
 
-        // Keep the backdrop in sync while the viewer is open: when the user changes
-        // the renderer-background setting, or (in "Follow IDE" mode) the IDE theme
-        // switches. The connection is tied to this browser's disposal.
         Model3DSettings.getInstance().addSettingsChangeListener(settingsListener)
         ApplicationManager.getApplication().messageBus.connect(this)
             .subscribe(LafManagerListener.TOPIC, LafManagerListener { _: LafManager -> updateBackground() })
     }
 
-    /**
-     * Recompute the resolved backdrop from the current setting/IDE theme and, if it
-     * changed, push it to the running viewer and repaint the Swing fill so a resize
-     * won't flash the old colour.
-     */
     private fun updateBackground() {
         val resolved = Model3DBackground.resolve(Model3DSettings.getInstance().state.backgroundMode)
         if (resolved == currentBackground) return
@@ -270,8 +217,6 @@ class Model3DViewer(val project: Project, val file: VirtualFile) : JBCefBrowser(
         }
     }
 
-    // Apply a loading event to the banner (must run on the EDT). Revalidate the
-    // wrapper so showing/hiding the banner reflows the browser below it.
     private fun applyLoadingStatus(status: LoadingStatus) {
         when (status.phase) {
             "start" -> loadingBanner.start()
@@ -285,41 +230,34 @@ class Model3DViewer(val project: Project, val file: VirtualFile) : JBCefBrowser(
     }
 
     fun toggleWireframe(enabled: Boolean) {
-        println("toggleWireframe enabled: $enabled")
         executeJavaScript("if (window.toggleWireframe) { window.toggleWireframe($enabled); }")
     }
 
     fun toggleAutoRotate(enabled: Boolean) {
-        println("toggleAutoRotate enabled: $enabled")
         executeJavaScript("if (window.toggleAutoRotate) { window.toggleAutoRotate($enabled); }")
     }
 
     fun toggleAnimation(enabled: Boolean) {
-        println("toggleAnimation enabled: $enabled")
         executeJavaScript("if (window.toggleAnimation) { window.toggleAnimation($enabled); }")
     }
 
     fun selectAnimation(animationName: String) {
-        println("selecting animation: $animationName")
-        // JSON-encode the name so quotes/backslashes in animation names produce a valid,
-        // properly escaped JS string literal (prevents broken JS and script injection).
-        val encodedName = Gson().toJson(animationName)
+        val encodedName = GSON.toJson(animationName)
         executeJavaScript("if (window.selectAnimation) { window.selectAnimation($encodedName); }")
     }
 
     fun highlightMaterials(indices: List<Int>) {
-        // JSON-encode the index array so it is always a valid JS literal (e.g. [0,2,5]).
-        val encoded = Gson().toJson(indices)
+        val encoded = GSON.toJson(indices)
         executeJavaScript("if (window.highlightMaterials) { window.highlightMaterials($encoded); }")
     }
 
     fun highlightMeshes(indices: List<Int>) {
-        val encoded = Gson().toJson(indices)
+        val encoded = GSON.toJson(indices)
         executeJavaScript("if (window.highlightMeshes) { window.highlightMeshes($encoded); }")
     }
 
     fun highlightNodes(indices: List<Int>) {
-        val encoded = Gson().toJson(indices)
+        val encoded = GSON.toJson(indices)
         executeJavaScript("if (window.highlightNodes) { window.highlightNodes($encoded); }")
     }
 
@@ -327,16 +265,18 @@ class Model3DViewer(val project: Project, val file: VirtualFile) : JBCefBrowser(
         executeJavaScript("if (window.clearMaterialHighlight) { window.clearMaterialHighlight(); }")
     }
 
-    // The JCEF browser panel's background defaults to the IDE theme background.
-    // Painting it with the resolved viewer backdrop means a resize that exposes
-    // new area (opening the Model Explorer, dragging the splitter/window edge)
-    // fills the not-yet-painted region with the matching colour instead of
-    // flashing a mismatched background while dragging.
     override fun getBackgroundColor(): Color = Model3DBackground.swingColor(currentBackground)
 
     override fun dispose() {
         Model3DSettings.getInstance().removeSettingsChangeListener(settingsListener)
         Model3DAssetRegistry.unregister(assetToken)
+        Disposer.dispose(animationListQuery)
+        Disposer.dispose(loadingStatusQuery)
         super.dispose()
+    }
+
+    companion object {
+        private val LOG = Logger.getInstance(Model3DViewer::class.java)
+        private val GSON = Gson()
     }
 }
