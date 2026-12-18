@@ -38,27 +38,56 @@ object GltfJsonMaterialLocator {
         range: TextRange,
         out: MutableSet<Int>
     ) {
-        arrayItems(root, "materials").forEachIndexed { i, item ->
-            if (item.hits(range)) out.add(i)
+        forEachHit(arrayItems(root, "materials"), range) { i, _ ->
+            out.add(i)
         }
 
-        arrayItems(root, "meshes").forEachIndexed { m, meshItem ->
-            if (!meshItem.hits(range)) return@forEachIndexed
+        forEachHit(arrayItems(root, "meshes"), range) { m, meshItem ->
             val primitives = (meshItem as? JsonObject)?.let { arrayItems(it, "primitives") } ?: emptyList()
             var matchedPrimitive = false
-            primitives.forEachIndexed { p, primItem ->
-                if (primItem.hits(range)) {
-                    matchedPrimitive = true
-                    index.materialForPrimitive(m, p)?.let { out.add(it) }
-                }
+            forEachHit(primitives, range) { p, _ ->
+                matchedPrimitive = true
+                index.materialForPrimitive(m, p)?.let { out.add(it) }
             }
             if (!matchedPrimitive) {
                 out.addAll(index.materialsForMesh(m))
             }
         }
 
-        arrayItems(root, "nodes").forEachIndexed { n, nodeItem ->
-            if (nodeItem.hits(range)) out.addAll(index.materialsForNode(n))
+        forEachHit(arrayItems(root, "nodes"), range) { n, _ ->
+            out.addAll(index.materialsForNode(n))
+        }
+    }
+
+    /**
+     * Visits only the array elements whose textRange overlaps [range], using
+     * binary search on the sorted, disjoint PSI element ranges (#73).
+     */
+    private inline fun forEachHit(
+        items: List<JsonValue>,
+        range: TextRange,
+        action: (Int, JsonValue) -> Unit,
+    ) {
+        if (items.isEmpty()) return
+        var lo = 0
+        var hi = items.size
+        while (lo < hi) {
+            val mid = (lo + hi) ushr 1
+            if (items[mid].textRange.endOffset < range.startOffset) {
+                lo = mid + 1
+            } else {
+                hi = mid
+            }
+        }
+        var idx = lo
+        while (idx < items.size) {
+            val item = items[idx]
+            val tr = item.textRange
+            if (tr.startOffset > range.endOffset) break
+            if (item.hits(range)) {
+                action(idx, item)
+            }
+            idx++
         }
     }
 

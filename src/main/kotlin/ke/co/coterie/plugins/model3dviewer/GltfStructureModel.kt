@@ -47,7 +47,11 @@ object GltfStructureModel {
         val root = runCatching { JsonParser.parseString(json) }.getOrNull()
             ?.takeIf { it.isJsonObject }?.asJsonObject
             ?: return null
+        return build(root)
+    }
 
+    /** Builds the structure tree from an already-parsed glTF root [JsonObject]. */
+    fun build(root: JsonObject): GltfStructureNode {
         val categories = mutableListOf<GltfStructureNode>()
 
         root.obj("asset")?.let { categories += assetNode(it) }

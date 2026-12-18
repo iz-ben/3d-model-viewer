@@ -1,7 +1,9 @@
 package ke.co.coterie.plugins.model3dviewer
 
 import com.intellij.json.psi.JsonFile
-import com.intellij.openapi.application.ApplicationManager
+import com.intellij.openapi.Disposable
+import com.intellij.openapi.application.ModalityState
+import com.intellij.openapi.application.ReadAction
 import com.intellij.openapi.editor.Editor
 import com.intellij.openapi.editor.event.CaretEvent
 import com.intellij.openapi.editor.event.CaretListener
@@ -9,26 +11,27 @@ import com.intellij.openapi.editor.event.SelectionEvent
 import com.intellij.openapi.editor.event.SelectionListener
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.util.TextRange
-import com.intellij.openapi.util.ThrowableComputable
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.PsiDocumentManager
+import com.intellij.util.concurrency.AppExecutorUtil
+import org.jetbrains.concurrency.CancellablePromise
 
 /**
  * Listens to caret and selection changes in the glTF JSON editor and highlights the
- * corresponding materials in the 3D preview. The mapping is resolved via
- * [GltfJsonMaterialLocator]; the material index is built off-EDT once the JSON is loaded
- * (see [Model3DTextEditorWithPreview.createJsonTextEditor]).
+ * corresponding materials in the 3D preview off the EDT (#73).
  */
 class GltfMaterialHighlightListener(
     private val project: Project,
     private val modelFile: VirtualFile,
-    private val editor: Editor
+    private val editor: Editor,
+    private val parentDisposable: Disposable,
 ) : CaretListener, SelectionListener {
 
     @Volatile
     var materialIndex: GltfMaterialIndex? = null
 
     private var lastHighlight: Set<Int> = emptySet()
+    private var pendingLookup: CancellablePromise<*>? = null
 
     override fun caretPositionChanged(event: CaretEvent) = update()
 
@@ -36,23 +39,29 @@ class GltfMaterialHighlightListener(
 
     private fun update() {
         val index = materialIndex ?: return
-        val materials = ApplicationManager.getApplication().runReadAction(
-            ThrowableComputable<Set<Int>, RuntimeException> {
-                val psiFile = PsiDocumentManager.getInstance(project).getPsiFile(editor.document) as? JsonFile
-                    ?: return@ThrowableComputable emptySet()
-                GltfJsonMaterialLocator.materialsForRanges(psiFile, index, currentRanges())
-            }
-        )
+        if (project.isDisposed || editor.isDisposed) return
+        val ranges = currentRanges()
+        val document = editor.document
 
-        if (materials == lastHighlight) return
-        lastHighlight = materials
-
-        val viewer = Model3DViewerService.getInstance(project).getViewerForFile(modelFile) ?: return
-        if (materials.isEmpty()) {
-            viewer.clearHighlight()
-        } else {
-            viewer.highlightMaterials(materials.sorted())
+        pendingLookup?.cancel()
+        pendingLookup = ReadAction.nonBlocking<Set<Int>> {
+            val psiFile = PsiDocumentManager.getInstance(project).getPsiFile(document) as? JsonFile
+                ?: return@nonBlocking emptySet()
+            GltfJsonMaterialLocator.materialsForRanges(psiFile, index, ranges)
         }
+            .expireWith(parentDisposable)
+            .finishOnUiThread(ModalityState.defaultModalityState()) { materials ->
+                if (materials == lastHighlight) return@finishOnUiThread
+                lastHighlight = materials
+                val viewer = Model3DViewerService.getInstance(project).getViewerForFile(modelFile)
+                    ?: return@finishOnUiThread
+                if (materials.isEmpty()) {
+                    viewer.clearHighlight()
+                } else {
+                    viewer.highlightMaterials(materials.sorted())
+                }
+            }
+            .submit(AppExecutorUtil.getAppExecutorService())
     }
 
     private fun currentRanges(): List<TextRange> {
@@ -63,7 +72,6 @@ class GltfMaterialHighlightListener(
         if (selections.isNotEmpty()) {
             return selections
         }
-        // No selection: use the caret position(s) as empty ranges.
         return carets.map { TextRange(it.offset, it.offset) }
     }
 }

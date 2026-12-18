@@ -19,8 +19,10 @@ class Model3DEditor(private val project: Project, private val file: VirtualFile)
     private var model3DViewer: Model3DViewer? = null
 
     private val mainPanel = JPanel(BorderLayout()).apply {
-        // Show loading message initially
-        add(JLabel("Loading 3D Model Viewer...", SwingConstants.CENTER), BorderLayout.CENTER)
+        isOpaque = true
+        background = Model3DBackground.swingColor(
+            Model3DBackground.resolve(Model3DSettings.getInstance().state.backgroundMode)
+        )
     }
 
     init {
