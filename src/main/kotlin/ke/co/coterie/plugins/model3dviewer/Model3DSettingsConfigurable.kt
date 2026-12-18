@@ -18,6 +18,7 @@ import javax.swing.JPanel
 class Model3DSettingsConfigurable : Configurable {
 
     private var objSupportCheckbox: JBCheckBox? = null
+    private var usdzSupportCheckbox: JBCheckBox? = null
     private var backgroundCombo: ComboBox<Model3DSettings.BackgroundMode>? = null
     private var mainPanel: JPanel? = null
 
@@ -26,6 +27,10 @@ class Model3DSettingsConfigurable : Configurable {
     override fun createComponent(): JComponent {
         objSupportCheckbox = JBCheckBox("Enable OBJ file support").apply {
             toolTipText = "When enabled, the 3D Model Viewer will also handle .obj files."
+        }
+
+        usdzSupportCheckbox = JBCheckBox("Enable USDZ file support (experimental)").apply {
+            toolTipText = "Experimental: renders basic USDZ geometry and materials (animations are not supported)."
         }
 
         backgroundCombo = ComboBox(DefaultComboBoxModel(Model3DSettings.BackgroundMode.entries.toTypedArray())).apply {
@@ -45,6 +50,7 @@ class Model3DSettingsConfigurable : Configurable {
 
         mainPanel = FormBuilder.createFormBuilder()
             .addComponent(objSupportCheckbox!!)
+            .addComponent(usdzSupportCheckbox!!)
             .addLabeledComponent("Renderer background:", backgroundCombo!!)
             .addComponentFillVertically(JPanel(), 0)
             .panel
@@ -55,29 +61,27 @@ class Model3DSettingsConfigurable : Configurable {
     override fun isModified(): Boolean {
         val settings = Model3DSettings.getInstance()
         return objSupportCheckbox?.isSelected != settings.state.objSupportEnabled ||
+            usdzSupportCheckbox?.isSelected != settings.state.usdzSupportEnabled ||
             selectedBackgroundMode()?.id != settings.state.backgroundMode
     }
 
     override fun apply() {
         val settings = Model3DSettings.getInstance()
-        val wasEnabled = settings.state.objSupportEnabled
-        val isEnabled = objSupportCheckbox?.isSelected ?: false
-
-        if (wasEnabled != isEnabled) {
-            settings.setObjSupportEnabled(isEnabled)
-        }
-
+        settings.setObjSupportEnabled(objSupportCheckbox?.isSelected ?: false)
+        settings.setUsdzSupportEnabled(usdzSupportCheckbox?.isSelected ?: false)
         selectedBackgroundMode()?.let { settings.setBackgroundMode(it.id) }
     }
 
     override fun reset() {
         val settings = Model3DSettings.getInstance()
         objSupportCheckbox?.isSelected = settings.state.objSupportEnabled
+        usdzSupportCheckbox?.isSelected = settings.state.usdzSupportEnabled
         backgroundCombo?.selectedItem = Model3DSettings.BackgroundMode.fromId(settings.state.backgroundMode)
     }
 
     override fun disposeUIResources() {
         objSupportCheckbox = null
+        usdzSupportCheckbox = null
         backgroundCombo = null
         mainPanel = null
     }
