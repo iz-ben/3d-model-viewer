@@ -6,29 +6,36 @@
     <vendor url="https://coterie.ke">Coterie Kenya</vendor>
 
     <description><![CDATA[
-<p>View 3D models (GLB, glTF, STL, OBJ, three.js JSON) within your IntelliJ-based IDE.</p>
+<p>View 3D models (GLB, glTF, FBX, STL, PLY, DAE/COLLADA, 3MF, 3DS, AMF, VRML, Draco, OBJ, USDZ, and three.js JSON) within your IntelliJ-based IDE.</p>
 
-<p>Orbit the camera, toggle wireframe, play animations, and inspect the model's internal structure.</p>
+<p>Orbit the camera, toggle wireframe, play and scrub animations, inspect skeletons and morph targets, and explore internal model structure.</p>
 
 <h2>Features</h2>
 <ul>
-    <li>Render 3D models directly in the editor tab</li>
+    <li>Render 3D models directly in the editor tab with on-demand code-split loaders</li>
     <li>Orbit, pan, and zoom the camera, with an Auto-rotate toggle</li>
     <li>Wireframe mode toggle from the status bar</li>
-    <li>Animation playback controls (play and pause) from the status bar</li>
-    <li>Animation selector for models that contain multiple animations</li>
-    <li>View the glTF JSON alongside the 3D preview, with an editor / split / preview toggle</li>
-    <li>Highlight materials in the model by moving the caret or selecting inside the glTF JSON (materials, meshes, and nodes)</li>
-    <li>Model Explorer tool window that browses a glTF model's internal structure (asset, scenes, nodes, meshes, materials, accessors, buffer views, images, samplers, and animations). Double-click a node to jump to it in the glTF JSON, or select a material, mesh, or node to highlight it in the preview</li>
+    <li>Animation playback controls (play/pause, clip selector, timeline scrubber, and playback speed)</li>
+    <li>Skeleton bone overlay toggle and morph-target / blend-shape sliders for rigged models</li>
+    <li>View glTF JSON alongside the 3D preview, with an editor / split / preview toggle and live material highlighting</li>
+    <li>Model Explorer tool window for glTF/GLB (asset, scenes, nodes, meshes, materials, accessors, buffer views, images, samplers, animations) and FBX (format metadata, units, frame rate, scene hierarchy, Lambert/Phong materials, skins/morphs, textures, and clips), with 3D highlight on selection</li>
 </ul>
 
 <h2>Supported File Formats</h2>
 <ul>
-    <li><b>GLB</b>: Built-in support, works out of the box</li>
-    <li><b>glTF</b>: Built-in support, automatically bundles referenced assets (textures, binary files)</li>
-    <li><b>STL</b>: Built-in support, geometry only (binary and ASCII)</li>
-    <li><b>three.js JSON</b>: Built-in support for three.js model JSON (BufferGeometry / Object / Scene), with a toggle between the JSON editor and the 3D preview.</li>
-    <li><b>OBJ</b>: Optional support, enable it in <b>Settings &gt; Tools &gt; 3D Model Viewer</b>.</li>
+    <li><b>GLB / glTF</b>: Built-in support, automatically resolves referenced buffers and textures (including Draco &amp; KTX2)</li>
+    <li><b>FBX</b>: Built-in support (meshes, NURBS, rigged skeletons, multi-take animations, morph targets, embedded and sibling external textures). <i>Note: Binary FBX 7.x is the supported baseline (older or ASCII FBX files may fail), and FBX materials use Lambert/Phong shading rather than glTF PBR.</i></li>
+    <li><b>STL</b>: Built-in support, binary and ASCII geometry</li>
+    <li><b>PLY</b>: Built-in support, ASCII and binary polygon/point-cloud models (including vertex colors)</li>
+    <li><b>DAE (COLLADA)</b>: Built-in support, scene hierarchy, materials, and animations</li>
+    <li><b>3MF</b>: Built-in support, packaged 3D manufacturing meshes and materials</li>
+    <li><b>3DS</b>: Built-in support, Autodesk 3D Studio meshes and sibling textures</li>
+    <li><b>AMF</b>: Built-in support, Additive Manufacturing Format XML models</li>
+    <li><b>VRML (.wrl / .vrml)</b>: Built-in support, VRML worlds and geometry</li>
+    <li><b>Draco (.drc)</b>: Built-in support, standalone Draco-compressed meshes</li>
+    <li><b>three.js JSON</b>: Built-in support for BufferGeometry / Object / Scene JSON with split JSON + 3D preview</li>
+    <li><b>OBJ (+ MTL)</b>: Optional support, enable in <b>Settings &gt; Tools &gt; 3D Model Viewer</b></li>
+    <li><b>USDZ (experimental)</b>: Optional support, enable in <b>Settings &gt; Tools &gt; 3D Model Viewer</b> (basic geometry and materials only; animations are not supported)</li>
 </ul>
 
 <h2>Installation</h2>
@@ -104,6 +111,14 @@
                 fieldName="INSTANCE"
                 language="GLTF"
                 extensions="gltf"/>
+
+        <!-- File types - FBX (static registration) -->
+        <fileType
+                name="FBX"
+                implementationClass="ke.co.coterie.plugins.model3dviewer.FbxFileType"
+                fieldName="INSTANCE"
+                language="FBX"
+                extensions="fbx"/>
 
         <!-- File types - STL (static registration) -->
         <fileType

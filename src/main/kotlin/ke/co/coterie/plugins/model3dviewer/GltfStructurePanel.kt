@@ -61,7 +61,7 @@ class GltfStructurePanel(
         tree.showsRootHandles = true
         tree.selectionModel.selectionMode = TreeSelectionModel.SINGLE_TREE_SELECTION
         tree.cellRenderer = StructureCellRenderer()
-        tree.emptyText.text = "Open a .glb or .gltf file to inspect its structure"
+        tree.emptyText.text = EMPTY_MESSAGE
 
         installToolbar()
         setContent(JBScrollPane(tree))
@@ -84,7 +84,11 @@ class GltfStructurePanel(
         val actions = DefaultActionGroup().apply {
             add(object : AnAction("Refresh", "Rebuild the structure tree", AllIcons.Actions.Refresh) {
                 override fun actionPerformed(e: AnActionEvent) {
-                    currentModelPath?.let { GltfDocumentCache.invalidate(File(it)) }
+                    currentModelPath?.let { p ->
+                        val f = File(p)
+                        GltfDocumentCache.invalidate(f)
+                        FbxStructureModel.invalidate(f)
+                    }
                     currentModelPath = null
                     refreshFromSelection()
                 }
@@ -104,14 +108,14 @@ class GltfStructurePanel(
         setToolbar(toolbar.component)
     }
 
-    private fun gltfModelFile(editor: FileEditor?): VirtualFile? =
-        Model3DFileSupport.resolveModelFile(editor)?.takeIf { Model3DFileSupport.isGltfStructured(it) }
+    private fun structuredModelFile(editor: FileEditor?): VirtualFile? =
+        Model3DFileSupport.resolveModelFile(editor)?.takeIf { Model3DFileSupport.isStructured(it) }
 
     private fun refreshFromSelection() {
-        val modelFile = gltfModelFile(FileEditorManager.getInstance(project).selectedEditor)
+        val modelFile = structuredModelFile(FileEditorManager.getInstance(project).selectedEditor)
         if (modelFile == null) {
             currentModelPath = null
-            tree.emptyText.text = "Open a .glb or .gltf file to inspect its structure"
+            tree.emptyText.text = EMPTY_MESSAGE
             treeModel.setRoot(null)
             return
         }
@@ -120,16 +124,22 @@ class GltfStructurePanel(
         currentModelPath = modelFile.path
         val path = modelFile.path
         val name = modelFile.name
+        val isFbx = modelFile.extension.equals("fbx", ignoreCase = true)
         val generation = ++refreshGeneration
         tree.emptyText.text = "Loading $name…"
         treeModel.setRoot(null)
 
         ApplicationManager.getApplication().executeOnPooledThread {
-            val root = GltfDocumentCache.load(File(path))?.structureRoot
+            val file = File(path)
+            val root = if (isFbx) {
+                FbxStructureModel.load(file)
+            } else {
+                GltfDocumentCache.load(file)?.structureRoot
+            }
             ApplicationManager.getApplication().invokeLater({
                 if (project.isDisposed || generation != refreshGeneration || currentModelPath != path) return@invokeLater
                 if (root == null) {
-                    tree.emptyText.text = "Unable to read glTF structure for $name"
+                    tree.emptyText.text = "Unable to read structure for $name"
                     treeModel.setRoot(null)
                     return@invokeLater
                 }
@@ -162,6 +172,8 @@ class GltfStructurePanel(
         val node = selectedNode()
         when {
             node == null -> viewer.clearHighlight()
+            node.highlightKind != null && node.highlightNames.isNotEmpty() ->
+                viewer.highlightByNames(node.highlightKind, node.highlightNames)
             node.meshIndex != null -> viewer.highlightMeshes(listOf(node.meshIndex))
             node.nodeIndex != null -> viewer.highlightNodes(listOf(node.nodeIndex))
             node.materialIndices.isNotEmpty() -> viewer.highlightMaterials(node.materialIndices)
@@ -201,9 +213,13 @@ class GltfStructurePanel(
     }
 
     private fun currentModelFile(): VirtualFile? =
-        gltfModelFile(FileEditorManager.getInstance(project).selectedEditor)
+        structuredModelFile(FileEditorManager.getInstance(project).selectedEditor)
 
     override fun dispose() {}
+
+    companion object {
+        private const val EMPTY_MESSAGE = "Open a .glb, .gltf, or .fbx file to inspect its structure"
+    }
 
     private class StructureCellRenderer : ColoredTreeCellRenderer() {
         override fun customizeCellRenderer(

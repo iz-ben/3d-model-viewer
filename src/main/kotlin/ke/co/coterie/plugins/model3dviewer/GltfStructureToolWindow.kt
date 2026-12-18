@@ -21,7 +21,7 @@ object GltfStructureToolWindow {
         val modelFile = Model3DFileSupport.resolveModelFile(
             FileEditorManager.getInstance(project).selectedEditor,
         )
-        toolWindow.isAvailable = Model3DFileSupport.isGltfStructured(modelFile)
+        toolWindow.isAvailable = Model3DFileSupport.isStructured(modelFile)
     }
 }
 

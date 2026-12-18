@@ -1,12 +1,12 @@
 # 3D Model Viewer
 
-View 3D models (GLB, glTF, STL, OBJ, three.js JSON) within your IntelliJ-based IDE.
+View 3D models (GLB, glTF, FBX, STL, PLY, DAE/COLLADA, 3MF, 3DS, AMF, VRML, Draco, OBJ, USDZ, and three.js JSON) within your IntelliJ-based IDE.
 
 [![JetBrains Marketplace Version](https://img.shields.io/jetbrains/plugin/v/29933.svg?label=Marketplace)](https://plugins.jetbrains.com/plugin/29933)
 [![Downloads](https://img.shields.io/jetbrains/plugin/d/29933.svg)](https://plugins.jetbrains.com/plugin/29933)
 [![Rating](https://img.shields.io/jetbrains/plugin/r/rating/29933.svg)](https://plugins.jetbrains.com/plugin/29933/reviews)
 
-Orbit the camera, toggle wireframe, play animations, and inspect the model's internal structure.
+Orbit the camera, toggle wireframe, play and scrub animations, inspect skeletons and morph targets, and explore internal model structure.
 
 ## Demo
 
@@ -31,21 +31,31 @@ Click any preview to play the full-quality video.
 - Render 3D models directly in the editor tab
 - Orbit, pan, and zoom the camera, with an **Auto-rotate** toggle
 - **Wireframe** mode toggle from the status bar
-- Animation playback controls (play and pause) from the status bar
-- Animation selector for models that contain multiple animations
+- Animation playback controls (play/pause and multi-clip selector in the status bar, plus an in-viewer timeline scrubber and playback-speed selector)
+- **Skeleton** bone overlay toggle and **Morph target** / blend-shape sliders for rigged models
 - View the glTF JSON alongside the 3D preview, with an editor / split / preview toggle
 - Highlight materials in the model by moving the caret or selecting inside the glTF JSON (works for `materials`, `meshes`, and `nodes` entries)
-- **Model Explorer** tool window that browses a glTF model's internal structure (asset, scenes, nodes, meshes, materials, accessors, buffer views, images, samplers, and animations). Double-click a node to jump to it in the glTF JSON, or select a material, mesh, or node to highlight it in the 3D preview
+- **Model Explorer** tool window for **glTF/GLB** (asset, scenes, nodes, meshes, materials, accessors, buffer views, images, samplers, and animations — double-click to jump to JSON) and **FBX** (version/creator/units/up-axis/FPS metadata, scene-hierarchy graph of meshes, bones, cameras, and lights, Lambert/Phong materials, deformers/morphs, textures, and animation clips), with live 3D highlight on selection
+- Missing-texture detection banner when external texture files referenced by a model are absent on disk
 
 ## Supported File Formats
 
-| Format | Support |
-| --- | --- |
-| **GLB** | Built in, works out of the box |
-| **glTF** | Built in, referenced assets (textures, binary buffers) are bundled automatically |
-| **STL** | Built in, geometry only (binary and ASCII) |
-| **three.js JSON** | Built in for three.js model JSON (BufferGeometry, Object, or Scene), with a toggle between the JSON editor and the 3D preview |
-| **OBJ** | Optional, enable it in **Settings > Tools > 3D Model Viewer** |
+| Format | Extensions | Support & Notes |
+| --- | --- | --- |
+| **GLB** | `.glb` | Built in, works out of the box (Draco & KTX2 supported) |
+| **glTF** | `.gltf` | Built in, referenced buffers and textures resolved automatically |
+| **FBX** | `.fbx` | Built in — meshes, NURBS, skeletons, multi-take animations, morph targets, embedded & sibling external textures (`textures/`, `<name>.fbm/`). *Limitations: Binary FBX 7.x is the supported baseline (older or ASCII FBX files may fail); FBX materials use Lambert/Phong shading rather than PBR, so shading differs from glTF.* |
+| **STL** | `.stl` | Built in, geometry only (binary and ASCII) |
+| **PLY** | `.ply` | Built in, ASCII and binary polygon / point-cloud meshes (with vertex colors) |
+| **DAE (COLLADA)** | `.dae` | Built in, scene hierarchy, materials, external textures, and animations |
+| **3MF** | `.3mf` | Built in, packaged 3D Manufacturing Format meshes and materials |
+| **3DS** | `.3ds` | Built in, Autodesk 3D Studio meshes and sibling textures |
+| **AMF** | `.amf` | Built in, Additive Manufacturing Format XML models |
+| **VRML** | `.wrl`, `.vrml` | Built in, VRML 2.0 worlds and geometry |
+| **Draco** | `.drc` | Built in, standalone Draco-compressed geometry |
+| **three.js JSON** | `.json` | Built in for three.js BufferGeometry, Object, or Scene JSON, with a split JSON + 3D preview |
+| **OBJ** | `.obj` (+ `.mtl`) | Optional — enable in **Settings > Tools > 3D Model Viewer** (automatically loads sibling `.mtl` and textures) |
+| **USDZ** | `.usdz` | Optional (**experimental**) — enable in **Settings > Tools > 3D Model Viewer**. *Limitations: supports basic USDZ geometry and materials only; animations and advanced USD schemas are not supported.* |
 
 ## Installation
 
@@ -66,10 +76,10 @@ Click any preview to play the full-quality video.
 
 ## Usage
 
-1. Open any supported model file (`.glb`, `.gltf`, `.stl`, three.js JSON, or `.obj` when enabled)
+1. Open any supported model file (`.glb`, `.gltf`, `.fbx`, `.stl`, `.ply`, `.dae`, `.3mf`, `.3ds`, `.amf`, `.wrl`/`.vrml`, `.drc`, three.js `.json`, or `.obj`/`.usdz` when enabled)
 2. The model renders in the editor tab
-3. Use the status bar widgets to toggle **Wireframe**, toggle **Auto-rotate**, **play or pause** animations, and select an animation
-4. For glTF files, open the **Model Explorer** tool window (right stripe, shown while a glTF file is focused) to browse the model's internal structure. Double-click a node to jump to it in the glTF JSON, or select a material, mesh, or node to highlight it in the preview
+3. Use the status bar widgets to toggle **Wireframe**, toggle **Auto-rotate**, **play or pause** animations, and select an animation; use the in-viewer overlay to scrub the timeline, change playback speed, toggle the skeleton overlay, or adjust morph-target sliders
+4. For **glTF/GLB** and **FBX** files, open the **Model Explorer** tool window (right stripe) to inspect metadata, scene hierarchy, meshes, bones, materials, and clips, and click items to highlight them in the 3D preview
 
 ## Compatibility
 

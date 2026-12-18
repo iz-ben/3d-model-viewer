@@ -28,6 +28,8 @@ class GltfStructureNode(
     val materialIndices: List<Int> = emptyList(),
     val meshIndex: Int? = null,
     val nodeIndex: Int? = null,
+    val highlightKind: String? = null,
+    val highlightNames: List<String> = emptyList(),
     val children: List<GltfStructureNode> = emptyList(),
 )
 
