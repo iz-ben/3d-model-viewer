@@ -32,8 +32,12 @@ object FbxStructureModel {
 
     fun build(doc: FbxAssetParser.FbxDocument): GltfStructureNode {
         val childrenByParent = HashMap<Long, MutableList<Long>>()
+        val ooChildrenByParent = HashMap<Long, MutableList<Long>>()
         for (conn in doc.connections) {
             childrenByParent.getOrPut(conn.parentId) { mutableListOf() }.add(conn.childId)
+            if (conn.type.equals("OO", ignoreCase = true)) {
+                ooChildrenByParent.getOrPut(conn.parentId) { mutableListOf() }.add(conn.childId)
+            }
         }
 
         val models = doc.objects.values.filter { it.kind == "Model" }
@@ -65,9 +69,12 @@ object FbxStructureModel {
         categories += GltfStructureNode("Metadata", doc.versionLabel, children = metadataRows)
 
         // 2. Scene Hierarchy (Model graph: meshes, bones, cameras, lights, nulls) (#67)
+        // Restrict parent/child scene-graph links to object-object ("OO") connections so
+        // property links ("OP", e.g. Camera LookAtProperty) do not reparent target models.
         val modelIds = models.mapTo(HashSet()) { it.id }
         val childModelParent = HashMap<Long, Long>()
         for (conn in doc.connections) {
+            if (!conn.type.equals("OO", ignoreCase = true)) continue
             if (conn.childId in modelIds && (conn.parentId == 0L || conn.parentId in modelIds)) {
                 childModelParent.putIfAbsent(conn.childId, conn.parentId)
             }
@@ -77,11 +84,11 @@ object FbxStructureModel {
             val visited = HashSet<Long>()
             fun buildModelSubtree(model: FbxAssetParser.FbxObjectInfo): GltfStructureNode {
                 visited.add(model.id)
-                val connectedIds = childrenByParent[model.id].orEmpty()
-                val connectedObjs = connectedIds.mapNotNull { doc.objects[it] }
-                val geomVerts = connectedObjs.filter { it.kind == "Geometry" }.sumOf { it.vertexCount ?: 0 }
-                val matCount = connectedObjs.count { it.kind == "Material" }
-                val subModelChildren = connectedObjs
+                val allConnectedObjs = childrenByParent[model.id].orEmpty().mapNotNull { doc.objects[it] }
+                val ooConnectedObjs = ooChildrenByParent[model.id].orEmpty().mapNotNull { doc.objects[it] }
+                val geomVerts = ooConnectedObjs.filter { it.kind == "Geometry" }.sumOf { it.vertexCount ?: 0 }
+                val matCount = allConnectedObjs.count { it.kind == "Material" }
+                val subModelChildren = ooConnectedObjs
                     .filter { it.kind == "Model" && it.id !in visited }
                     .map { buildModelSubtree(it) }
 

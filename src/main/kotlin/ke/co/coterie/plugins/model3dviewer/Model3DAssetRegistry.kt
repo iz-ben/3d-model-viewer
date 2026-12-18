@@ -120,27 +120,38 @@ object Model3DAssetRegistry {
         val cleaned = relativePath.replace('\\', '/').trimStart('/')
         if (cleaned.isEmpty()) return null
         val base = entry.baseDir.toAbsolutePath().normalize()
+        val realBase = runCatching { base.toRealPath() }.getOrDefault(base)
         val mainModel = base.resolve(entry.urlPath).normalize()
 
-        val direct = runCatching { base.resolve(cleaned).normalize() }.getOrNull()
+        val hasWindowsDrive = cleaned.length >= 3 && cleaned[0].isLetter() && cleaned[1] == ':' && cleaned[2] == '/'
+        val direct = if (hasWindowsDrive) null else runCatching { base.resolve(cleaned).normalize() }.getOrNull()
         if (direct != null && direct.startsWith(base)) {
             val ext = direct.fileName.toString().substringAfterLast('.', "").lowercase()
             val allowed = ext in ALLOWED_ASSET_EXTENSIONS || direct == mainModel
-            if (allowed && java.nio.file.Files.isRegularFile(direct)) {
-                return direct
+            if (java.nio.file.Files.exists(direct, java.nio.file.LinkOption.NOFOLLOW_LINKS) ||
+                java.nio.file.Files.isSymbolicLink(direct)
+            ) {
+                val realDirect = runCatching { direct.toRealPath() }.getOrNull()
+                if (allowed && realDirect != null && realDirect.startsWith(realBase) &&
+                    java.nio.file.Files.isRegularFile(realDirect)
+                ) {
+                    return direct
+                }
+                // Reject symlinks escaping realBase rather than returning an unsafe path.
+                return resolveSiblingFallback(entry, base, realBase, cleaned)
             }
-            // Fall back to sibling lookup below when a referenced texture sits next
-            // to the model or inside textures/ / <stem>.fbm/; if no fallback exists,
-            // return `direct` only when allowed so callers still produce a clean 404.
-            val fallback = resolveSiblingFallback(entry, base, cleaned)
+            // Direct path does not exist on disk: try confined sibling texture fallback
+            // for formats that need it; otherwise preserve `direct` (when allowed and its
+            // existing ancestors stay inside `realBase`) so callers produce a clean 404.
+            val fallback = resolveSiblingFallback(entry, base, realBase, cleaned)
             if (fallback != null) return fallback
-            return if (allowed) direct else null
+            return if (allowed && isWithinRealBase(direct, base, realBase)) direct else null
         }
 
-        return resolveSiblingFallback(entry, base, cleaned)
+        return resolveSiblingFallback(entry, base, realBase, cleaned)
     }
 
-    private fun resolveSiblingFallback(entry: Entry, base: Path, cleaned: String): Path? {
+    private fun resolveSiblingFallback(entry: Entry, base: Path, realBase: Path, cleaned: String): Path? {
         if (entry.modelExt !in SIBLING_FALLBACK_MODEL_EXTENSIONS) return null
         val bareName = cleaned.substringAfterLast('/')
         if (bareName.isEmpty() || bareName == "." || bareName == "..") return null
@@ -156,10 +167,27 @@ object Model3DAssetRegistry {
         )
         for (candidate in candidates) {
             val norm = candidate.toAbsolutePath().normalize()
-            if (norm.startsWith(base) && java.nio.file.Files.isRegularFile(norm)) {
+            if (!norm.startsWith(base)) continue
+            val realCandidate = runCatching { norm.toRealPath() }.getOrNull() ?: continue
+            if (realCandidate.startsWith(realBase) && java.nio.file.Files.isRegularFile(realCandidate)) {
                 return norm
             }
         }
         return null
+    }
+
+    private fun isWithinRealBase(path: Path, base: Path, realBase: Path): Boolean {
+        var cur: Path? = path
+        while (cur != null && cur.startsWith(base)) {
+            if (java.nio.file.Files.exists(cur, java.nio.file.LinkOption.NOFOLLOW_LINKS) ||
+                java.nio.file.Files.isSymbolicLink(cur)
+            ) {
+                val realCur = runCatching { cur.toRealPath() }.getOrNull() ?: return false
+                if (!realCur.startsWith(realBase)) return false
+            }
+            if (cur == base) break
+            cur = cur.parent
+        }
+        return true
     }
 }

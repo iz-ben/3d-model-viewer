@@ -334,7 +334,7 @@ object FbxAssetParser {
             return RecordHeader(0L, 0L, 0L, "", propsStart, propsStart)
         }
         if (numProps < 0L || propListLen < 0L) return null
-        if (endOffset <= propsStart || endOffset > maxEndOffset) return null
+        if (endOffset < propsStart || endOffset > maxEndOffset) return null
         if (propListLen > endOffset - propsStart) return null
         val childrenStart = propsStart + propListLen
         return RecordHeader(endOffset, numProps, propListLen, name, propsStart, childrenStart)
@@ -512,7 +512,7 @@ object FbxAssetParser {
                     }
                 }
 
-                for (ch in trimmed) {
+                forEachStructuralBrace(trimmed) { ch ->
                     if (ch == '{') braceDepth++
                     else if (ch == '}') {
                         braceDepth = maxOf(0, braceDepth - 1)
@@ -553,6 +553,28 @@ object FbxAssetParser {
 
     internal fun sanitizeThreeName(name: String): String =
         name.replace(Regex("""[\s.:/\\]+"""), "_")
+
+    private inline fun forEachStructuralBrace(line: String, onBrace: (Char) -> Unit) {
+        var inString = false
+        var escaped = false
+        for (ch in line) {
+            if (inString) {
+                if (escaped) {
+                    escaped = false
+                } else if (ch == '\\') {
+                    escaped = true
+                } else if (ch == '"') {
+                    inString = false
+                }
+                continue
+            }
+            when (ch) {
+                ';' -> return
+                '"' -> inString = true
+                '{', '}' -> onBrace(ch)
+            }
+        }
+    }
 
     internal fun resolveFrameRate(timeMode: Int?, customFps: Double?): Double? {
         if (timeMode == 14) return customFps?.takeIf { it > 0.0 }

@@ -101,9 +101,22 @@ class FbxParserAndSiblingAssetsTest {
             assertNull(Model3DAssetRegistry.resolve(token, "assets/character/.env"))
             assertNull(Model3DAssetRegistry.resolve(token, """C:\Users\Artist\.env"""))
 
-            // Path traversal escaping projectRoot is rejected
-            val relEscape = "../../../../${outside.fileName}"
-            assertNull(Model3DAssetRegistry.resolve(token, relEscape))
+        // Path traversal escaping projectRoot is rejected
+        val relEscape = "../../../../${outside.fileName}"
+        assertNull(Model3DAssetRegistry.resolve(token, relEscape))
+
+        // Symlink inside textures/ pointing outside projectRoot is also rejected
+        val symlinkTex = texDir.resolve("escaped_link.png")
+        Files.createSymbolicLink(symlinkTex, outside)
+        try {
+            assertNull(Model3DAssetRegistry.resolve(token, "assets/character/textures/escaped_link.png"))
+            assertNull(Model3DAssetRegistry.resolve(token, """C:\Users\Artist\escaped_link.png"""))
+            val bareLink = Model3DAssetRegistry.resolve(token, "escaped_link.png")
+            assertEquals(projectRoot.resolve("escaped_link.png").normalize(), bareLink)
+            assertFalse(Files.exists(bareLink!!))
+        } finally {
+            Files.deleteIfExists(symlinkTex)
+        }
         } finally {
             Model3DAssetRegistry.unregister(token)
             Files.deleteIfExists(outside)
@@ -193,6 +206,85 @@ class FbxParserAndSiblingAssetsTest {
             Files.deleteIfExists(unrelatedBin)
             Files.deleteIfExists(gltf)
             Files.deleteIfExists(root)
+        }
+    }
+
+    @Test
+    fun handlesEmptyBinaryLeafRecordsQuotedAsciiBracesAndOpConnections() {
+        // 1. Binary FBX with an empty leaf record ("References", endOffset == propsStart) before "Objects"
+        val binWithEmptyLeaf = Files.createTempFile("empty-leaf", ".fbx")
+        try {
+            val out = java.io.ByteArrayOutputStream()
+            out.write("Kaydara FBX Binary  \u0000\u001a\u0000".toByteArray(Charsets.ISO_8859_1))
+            val le4 = { v: Int -> java.nio.ByteBuffer.allocate(4).order(java.nio.ByteOrder.LITTLE_ENDIAN).putInt(v).array() }
+            out.write(le4(7400))
+            // Empty leaf record "References": header = 13 + 10 = 23 bytes, starting at 27 -> endOffset = 50 == propsStart
+            val refName = "References".toByteArray()
+            out.write(le4(27 + 13 + refName.size))
+            out.write(le4(0))
+            out.write(le4(0))
+            out.write(byteArrayOf(refName.size.toByte()))
+            out.write(refName)
+            // Followed by "Creator" top-level string record so we prove parsing continued past References
+            val creatorName = "Creator".toByteArray()
+            val creatorVal = "EmptyLeafExporter".toByteArray()
+            val propBytes = 1 + 4 + creatorVal.size
+            val creatorStart = out.size()
+            out.write(le4(creatorStart + 13 + creatorName.size + propBytes))
+            out.write(le4(1))
+            out.write(le4(propBytes))
+            out.write(byteArrayOf(creatorName.size.toByte()))
+            out.write(creatorName)
+            out.write(byteArrayOf('S'.code.toByte()))
+            out.write(le4(creatorVal.size))
+            out.write(creatorVal)
+            out.write(ByteArray(13)) // null sentinel
+            Files.write(binWithEmptyLeaf, out.toByteArray())
+
+            val parsed = FbxAssetParser.parse(binWithEmptyLeaf.toFile())
+            assertNotNull(parsed)
+            assertEquals("EmptyLeafExporter", parsed!!.creator)
+        } finally {
+            Files.deleteIfExists(binWithEmptyLeaf)
+        }
+
+        // 2. ASCII FBX with `}` inside quoted object name + `;` comment + Camera LookAtProperty ("OP") connection
+        val asciiEdge = Files.createTempFile("ascii-edge", ".fbx")
+        try {
+            Files.writeString(
+                asciiEdge,
+                """
+                ; FBX 7.4.0 project file
+                Objects:  {
+                    Geometry: 10, "Geometry::Part}A", "Mesh" { ; comment with } brace
+                        Vertices: *9 {
+                            a: 0,0,0,1,0,0,0,1,0
+                        }
+                    }
+                    Model: 20, "Model::TargetMesh", "Mesh" {
+                    }
+                    Model: 21, "Model::MainCam", "Camera" {
+                    }
+                }
+                Connections:  {
+                    C: "OO",20,0
+                    C: "OO",21,0
+                    C: "OO",10,20
+                    C: "OP",20,21, "LookAtProperty"
+                }
+                """.trimIndent(),
+            )
+            val doc = FbxAssetParser.parse(asciiEdge.toFile())
+            assertNotNull(doc)
+            assertEquals(3, doc!!.objects[10L]?.vertexCount)
+            val tree = FbxStructureModel.build(doc)
+            val hierarchy = tree.children.first { it.label.startsWith("Scene Hierarchy") }
+            // Both TargetMesh and MainCam remain root models (OP LookAtProperty does NOT nest TargetMesh under MainCam)
+            assertEquals(2, hierarchy.children.size)
+            val camNode = hierarchy.children.first { it.label == "MainCam" }
+            assertTrue(camNode.children.isEmpty())
+        } finally {
+            Files.deleteIfExists(asciiEdge)
         }
     }
 }
